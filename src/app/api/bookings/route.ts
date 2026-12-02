@@ -1,7 +1,7 @@
 import { NextRequest, NextResponse } from 'next/server'
 import { requireAdmin } from '@/lib/auth'
 import {
-  adminFields, BOOKING_ATTACHMENT_LIMIT, bookingTimeSlots, receiptFields, withBookingTimeSlots,
+  adminFields, BOOKING_ATTACHMENT_LIMIT, occupiedSlots, receiptFields, withBookingTimeSlots,
 } from '@/lib/booking'
 import { bookingDay, bookingTransaction, findBookingConflict } from '@/lib/booking-db'
 import { parseLabTimeSlots } from '@/lib/lab-time-slots'
@@ -43,10 +43,9 @@ export async function GET(request: NextRequest) {
           date: bookingDay(day),
           status: { not: 'rejected' },
         },
-        select: { timeSlot: true, timeSlots: true },
+        select: { timeSlot: true, timeSlots: true, fullName: true },
       })
-      const occupied = [...new Set(rows.flatMap(bookingTimeSlots))]
-      return NextResponse.json(occupied.map((timeSlot) => ({ timeSlot })))
+      return NextResponse.json(occupiedSlots(rows))
     }
     const denied = await requireAdmin()
     if (denied) return denied

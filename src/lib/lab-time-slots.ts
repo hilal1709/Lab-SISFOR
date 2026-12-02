@@ -29,15 +29,12 @@ function addOneHour(hhmm: string): string {
   return `${String(d.getUTCHours()).padStart(2, '0')}:${String(d.getUTCMinutes()).padStart(2, '0')}`
 }
 
+const clockFormatter = new Intl.DateTimeFormat('id-ID', { hour: '2-digit', minute: '2-digit', hour12: false, timeZone: 'UTC' })
+
 function formatClock12(hhmm: string): string {
   const [h, m] = hhmm.split(':').map(Number)
   const d = new Date(Date.UTC(2000, 0, 1, h, m))
-  return d.toLocaleTimeString('id-ID', {
-    hour: '2-digit',
-    minute: '2-digit',
-    hour12: false,
-    timeZone: 'UTC',
-  })
+  return clockFormatter.format(d)
 }
 
 export const LAB_TIME_SLOT_OPTIONS: LabTimeSlotOption[] = SLOT_STARTS.map(start => {

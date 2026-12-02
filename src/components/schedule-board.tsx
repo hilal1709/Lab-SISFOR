@@ -2,6 +2,7 @@
 import Link from 'next/link'
 import { useEffect, useRef, useState } from 'react'
 import { LAB_TIME_SLOT_OPTIONS } from '@/lib/lab-time-slots'
+import type { OccupiedSlot } from '@/lib/booking'
 import { dateLabel, shiftDate, validDate } from '@/lib/lab-date'
 import { useRemote } from '@/lib/client-data'
 import { Button } from './ui/button'
@@ -17,7 +18,7 @@ export function ScheduleBoard({
 }) {
   const [date, setDate] = useState(initialDate)
   const board = useRef<HTMLDivElement>(null)
-  const slots = useRemote<{ timeSlot: string }[]>('/api/bookings?date=' + date)
+  const slots = useRemote<OccupiedSlot[]>('/api/bookings?date=' + date)
   useEffect(() => {
     if (!compact || slots.loading || slots.error || !board.current) return
     const motion = matchMedia('(prefers-reduced-motion: reduce)')
@@ -41,7 +42,7 @@ export function ScheduleBoard({
     motion.addEventListener('change', reduce)
     return () => { alive = false; observer?.disconnect(); motion.removeEventListener('change', reduce); stop?.() }
   }, [compact, date, slots.loading, slots.error])
-  const occupied = new Set(slots.data?.map((row) => row.timeSlot))
+  const occupied = new Map(slots.data?.map((row) => [row.timeSlot, row.fullName]))
   const visible = compact ? LAB_TIME_SLOT_OPTIONS.slice(0, 4) : LAB_TIME_SLOT_OPTIONS
   const Heading = compact ? 'h2' : 'h1'
   return (
@@ -105,6 +106,7 @@ export function ScheduleBoard({
                     {taken ? 'Terisi' : 'Tersedia'}
                   </span>
                 )}
+                {!slots.loading && taken && <span className="slot-borrower">Peminjam: {occupied.get(slot.value)}</span>}
                 {!slots.loading && !taken && (
                   <span className="slot-arrow">
                     <Icon name="arrow" size={20} />
