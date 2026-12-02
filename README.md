@@ -256,7 +256,7 @@ npx prisma migrate dev --name fix_migration_name
 
 ## Security Considerations
 
-Untuk mengurangi pemesanan otomatis, buat widget [Cloudflare Turnstile](https://developers.cloudflare.com/turnstile/get-started/), batasi hostname di dashboard, lalu atur `NEXT_PUBLIC_TURNSTILE_SITE_KEY` dan `TURNSTILE_SECRET_KEY` di Vercel Project Settings → Environment Variables untuk environment yang sesuai. Deploy ulang setelah mengubah keduanya karena site key disertakan saat build. Jika keduanya kosong, proteksi ini tidak aktif; jika hanya satu yang diisi, pengajuan ditolak sampai konfigurasi lengkap. Turnstile membatasi bot, bukan memverifikasi identitas mahasiswa atau dosen.
+Untuk mengurangi pemesanan otomatis, buat widget [Cloudflare Turnstile](https://developers.cloudflare.com/turnstile/get-started/), batasi hostname di dashboard, lalu atur `NEXT_PUBLIC_TURNSTILE_SITE_KEY` dan `TURNSTILE_SECRET_KEY` di environment deployment. Deploy ulang setelah mengubah keduanya karena site key disertakan saat build. Di produksi, pengajuan ditolak sampai kedua kunci terkonfigurasi; dalam pengembangan lokal keduanya boleh kosong. Turnstile membatasi bot, bukan memverifikasi identitas mahasiswa atau dosen. Terapkan juga rate limiting pada endpoint `POST /api/bookings` di penyedia hosting atau WAF.
 
 ⚠️ **Important**: 
 - Change default password di production

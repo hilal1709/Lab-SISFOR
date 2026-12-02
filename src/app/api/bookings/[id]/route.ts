@@ -3,7 +3,7 @@ import { z } from 'zod'
 import { prisma } from '@/lib/prisma'
 import { parseLabTimeSlots } from '@/lib/lab-time-slots'
 import { requireAdmin } from '@/lib/auth'
-import { bookingTimeSlots, receiptFields, withBookingTimeSlots } from '@/lib/booking'
+import { BOOKING_TEXT_LIMITS, bookingTimeSlots, receiptFields, withBookingTimeSlots } from '@/lib/booking'
 import { bookingDay, bookingTransaction, findBookingConflict } from '@/lib/booking-db'
 import { validDate } from '@/lib/lab-date'
 
@@ -11,12 +11,12 @@ export const dynamic = 'force-dynamic'
 type Context = { params: Promise<{ id: string }> }
 
 const patchFields = z.object({
-  fullName: z.string().trim().min(1).optional(),
-  studentId: z.string().trim().min(1).optional(),
-  borrowerId: z.string().trim().min(1).optional(),
+  fullName: z.string().trim().min(1).max(BOOKING_TEXT_LIMITS.fullName).optional(),
+  studentId: z.string().trim().min(1).max(BOOKING_TEXT_LIMITS.studentId).optional(),
+  borrowerId: z.string().trim().min(1).max(BOOKING_TEXT_LIMITS.studentId).optional(),
   borrowerType: z.enum(['mahasiswa', 'dosen']).optional(),
-  prodi: z.string().trim().min(1).optional(),
-  purpose: z.string().trim().min(1).optional(),
+  prodi: z.string().trim().min(1).max(BOOKING_TEXT_LIMITS.prodi).optional(),
+  purpose: z.string().trim().min(1).max(BOOKING_TEXT_LIMITS.purpose).optional(),
   status: z.enum(['pending', 'approved', 'rejected']).optional(),
   timeSlot: z.string().optional(),
   timeSlots: z.array(z.string()).optional(),

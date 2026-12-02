@@ -3,7 +3,7 @@ import Link from 'next/link'
 import Script from 'next/script'
 import { useRef, useState, type FormEvent } from 'react'
 import { toast } from 'sonner'
-import { BOOKING_ATTACHMENT_LIMIT, borrowerLabels, type BorrowerType, type Receipt } from '@/lib/booking'
+import { BOOKING_ATTACHMENT_LIMIT, BOOKING_TEXT_LIMITS, borrowerLabels, type BorrowerType, type Receipt } from '@/lib/booking'
 import { dateLabel } from '@/lib/lab-date'
 import { LAB_TIME_SLOT_OPTIONS } from '@/lib/lab-time-slots'
 import { useRemote, requestJson } from '@/lib/client-data'
@@ -35,10 +35,12 @@ export function BookingForm({
   initialDate,
   initialTime,
   turnstileSiteKey,
+  verificationAvailable,
 }: {
   initialDate: string
   initialTime: string
   turnstileSiteKey: string
+  verificationAvailable: boolean
 }) {
   const [date, setDate] = useState(initialDate),
     [times, setTimes] = useState(initialTime ? [initialTime] : []),
@@ -57,7 +59,7 @@ export function BookingForm({
   const conflicting = selected.filter((slot) => occupied.has(slot.value))
   async function submit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault()
-    if (busy || slots.loading || slots.error || conflicting.length) return
+    if (busy || !verificationAvailable || slots.loading || slots.error || conflicting.length) return
     if (!selected.length) {
       setError('Pilih minimal satu sesi yang tersedia.')
       return
@@ -108,7 +110,7 @@ export function BookingForm({
               <div className="field-grid">
                 <label>
                   Nama lengkap
-                  <Input autoComplete="name" name="fullName" required />
+                  <Input autoComplete="name" name="fullName" maxLength={BOOKING_TEXT_LIMITS.fullName} required />
                 </label>
                 <label>
                   Jenis peminjam
@@ -127,7 +129,7 @@ export function BookingForm({
                 {borrowerType && (
                   <label>
                     {borrowerType === 'dosen' ? 'NIDN atau NIP' : 'NIM'}
-                    <Input key={borrowerType} name="borrowerId" required />
+                    <Input key={borrowerType} name="borrowerId" maxLength={BOOKING_TEXT_LIMITS.studentId} required />
                   </label>
                 )}
                 <label>
@@ -194,6 +196,7 @@ export function BookingForm({
                   <textarea
                     name="purpose"
                     rows={3}
+                    maxLength={BOOKING_TEXT_LIMITS.purpose}
                     required
                     placeholder="Kegiatan yang akan dilakukan di lab"
                   />
@@ -215,7 +218,7 @@ export function BookingForm({
                 </label>
               </div>
             </fieldset>
-            {turnstileSiteKey && (
+            {verificationAvailable && turnstileSiteKey && (
               <>
                 <div ref={turnstileElement} />
                 <Script src="https://challenges.cloudflare.com/turnstile/v0/api.js?render=explicit" onReady={() => {
@@ -226,6 +229,7 @@ export function BookingForm({
               </>
             )}
             {error && conflicting.length === 0 && <Banner>{error}</Banner>}
+            {!verificationAvailable && <Banner>Verifikasi keamanan belum tersedia. Hubungi pengelola laboratorium.</Banner>}
             {slots.error && (
               <Banner retry={slots.retry}>Ketersediaan sesi belum bisa dimuat.</Banner>
             )}
@@ -234,7 +238,7 @@ export function BookingForm({
             )}
             <Button
               type="submit"
-              disabled={busy || slots.loading || !!slots.error || conflicting.length > 0}
+              disabled={busy || !verificationAvailable || slots.loading || !!slots.error || conflicting.length > 0}
             >
               <Icon name="send" />
               {busy ? 'Mengirim pengajuan…' : 'Kirim pengajuan'}

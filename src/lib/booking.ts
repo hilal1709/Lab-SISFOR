@@ -8,6 +8,15 @@ export const borrowerLabels = { mahasiswa: 'Mahasiswa', dosen: 'Dosen' } as cons
 export type BorrowerType = keyof typeof borrowerLabels
 export type OccupiedSlot = { timeSlot: string; fullName: string }
 export const BOOKING_ATTACHMENT_LIMIT = 2 * 1024 * 1024
+export const BOOKING_TEXT_LIMITS = { fullName: 120, studentId: 64, prodi: 100, purpose: 2000 } as const
+
+export function validBookingText(value: string, maxLength: number) {
+  return value.trim().length > 0 && value.length <= maxLength
+}
+
+export function bookingVerificationAvailable(production: boolean, siteKey?: string, secret?: string) {
+  return (!production && !siteKey && !secret) || Boolean(siteKey?.trim() && secret?.trim())
+}
 export type Receipt = {
   id: string
   date: string
@@ -58,7 +67,12 @@ export function occupiedSlots(rows: { fullName: string; timeSlot: string; timeSl
   const occupied = new Map<string, string>()
   for (const row of rows) {
     for (const timeSlot of bookingTimeSlots(row)) {
-      if (!occupied.has(timeSlot)) occupied.set(timeSlot, row.fullName)
+      if (!occupied.has(timeSlot)) {
+        const name = row.fullName.length > BOOKING_TEXT_LIMITS.fullName
+          ? row.fullName.slice(0, BOOKING_TEXT_LIMITS.fullName - 1).replace(/[\uD800-\uDBFF]$/, '') + '…'
+          : row.fullName
+        occupied.set(timeSlot, name)
+      }
     }
   }
   return Array.from(occupied, ([timeSlot, fullName]) => ({ timeSlot, fullName }))

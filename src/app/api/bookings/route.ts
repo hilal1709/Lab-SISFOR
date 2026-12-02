@@ -1,7 +1,8 @@
 import { NextRequest, NextResponse } from 'next/server'
 import { requireAdmin } from '@/lib/auth'
 import {
-  adminFields, BOOKING_ATTACHMENT_LIMIT, occupiedSlots, receiptFields, withBookingTimeSlots,
+  adminFields, BOOKING_ATTACHMENT_LIMIT, BOOKING_TEXT_LIMITS, bookingVerificationAvailable,
+  occupiedSlots, receiptFields, validBookingText, withBookingTimeSlots,
 } from '@/lib/booking'
 import { bookingDay, bookingTransaction, findBookingConflict } from '@/lib/booking-db'
 import { parseLabTimeSlots } from '@/lib/lab-time-slots'
@@ -92,6 +93,10 @@ async function attachment(
 
 export async function POST(request: NextRequest) {
   try {
+    const siteKey = process.env.NEXT_PUBLIC_TURNSTILE_SITE_KEY
+    const secret = process.env.TURNSTILE_SECRET_KEY
+    if (!bookingVerificationAvailable(process.env.NODE_ENV === 'production', siteKey, secret))
+      return NextResponse.json({ error: 'Verifikasi keamanan belum tersedia. Hubungi pengelola laboratorium.' }, { status: 503 })
     const bounded = await boundedBody(request)
     if (!bounded) return NextResponse.json({ error: 'Ukuran pengajuan terlalu besar.' }, { status: 413 })
     const multipart = request.headers.get('content-type')?.includes('multipart/form-data')
@@ -105,10 +110,7 @@ export async function POST(request: NextRequest) {
       const value = get(key)
       return typeof value === 'string' ? value.trim() : ''
     }
-    const siteKey = process.env.NEXT_PUBLIC_TURNSTILE_SITE_KEY
-    const secret = process.env.TURNSTILE_SECRET_KEY
-    if (siteKey || secret) {
-      if (!siteKey || !secret) return NextResponse.json({ error: 'Verifikasi peminjaman belum dikonfigurasi.' }, { status: 503 })
+    if (siteKey && secret) {
       const token = field('cf-turnstile-response')
       if (!token || token.length > 2048) return NextResponse.json({ error: 'Selesaikan verifikasi keamanan terlebih dahulu.' }, { status: 400 })
       try {
@@ -138,10 +140,10 @@ export async function POST(request: NextRequest) {
     const hasTimeSlots = form ? form.has('timeSlots') : requestedSlots !== undefined
     const timeSlots = parseLabTimeSlots(hasTimeSlots ? requestedSlots : [field('timeSlot')])
     if (
-      !fullName ||
-      !studentId ||
-      !prodi ||
-      !purpose ||
+      !validBookingText(fullName, BOOKING_TEXT_LIMITS.fullName) ||
+      !validBookingText(studentId, BOOKING_TEXT_LIMITS.studentId) ||
+      !validBookingText(prodi, BOOKING_TEXT_LIMITS.prodi) ||
+      !validBookingText(purpose, BOOKING_TEXT_LIMITS.purpose) ||
       !validDate(day) ||
       (borrowerType !== 'mahasiswa' && borrowerType !== 'dosen') ||
       !timeSlots
