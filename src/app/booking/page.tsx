@@ -1,16 +1,17 @@
 import { BookingForm } from '@/components/booking-form'
 import { todayWib, validDate } from '@/lib/lab-date'
 import { resolveLabTimeSlotFromQuery } from '@/lib/lab-time-slots'
-export default function Booking({
+export default async function Booking({
   searchParams,
 }: {
-  searchParams: { date?: string; time?: string }
+  searchParams: Promise<{ date?: string; time?: string }>
 }) {
+  const query = await searchParams
   const date =
-    typeof searchParams.date === 'string' && validDate(searchParams.date)
-      ? searchParams.date
+    typeof query.date === 'string' && validDate(query.date)
+      ? query.date
       : todayWib()
   const time =
-    typeof searchParams.time === 'string' ? resolveLabTimeSlotFromQuery(searchParams.time) : ''
-  return <BookingForm key={date + time} initialDate={date} initialTime={time} />
+    typeof query.time === 'string' ? resolveLabTimeSlotFromQuery(query.time) : ''
+  return <BookingForm key={date + time} initialDate={date} initialTime={time} turnstileSiteKey={process.env.NEXT_PUBLIC_TURNSTILE_SITE_KEY || ''} />
 }

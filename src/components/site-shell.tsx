@@ -2,7 +2,6 @@
 import Link from 'next/link'
 import Image from 'next/image'
 import { usePathname } from 'next/navigation'
-import { signOut } from 'next-auth/react'
 import { Icon } from './ui/icon'
 import { Button } from './ui/button'
 
@@ -19,7 +18,7 @@ export function Header() {
     <header className="masthead">
       <div className="mast-inner">
         <Link href="/" className="brand" aria-label="Lab SISFOR UISI, beranda">
-          <Image src="/Sitem Informasi (2) (2).png" width={160} height={50} alt="" priority />
+          <Image src="/Sitem Informasi (2) (2).png" width={40} height={40} alt="" priority />
           <span>
             Lab SISFOR<small>Sistem Informasi UISI</small>
           </span>
@@ -35,7 +34,7 @@ export function Header() {
           <Button
             variant="outline"
             size="sm"
-            onClick={() => void signOut({ callbackUrl: '/admin/login' })}
+            onClick={() => void import('next-auth/react').then(({ signOut }) => signOut({ callbackUrl: '/admin/login' }))}
           >
             <Icon name="exit" size={18} />
             Keluar

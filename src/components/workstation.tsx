@@ -1,13 +1,9 @@
 'use client'
 import { useEffect, useRef, useState } from 'react'
-import { Pause, Play } from 'lucide-react'
-import { Button } from './ui/button'
 
-export function Workstation() {
+export function Workstation({ variant = 'workstation' }: { variant?: 'workstation' | 'schedule' }) {
   const holder = useRef<HTMLDivElement>(null)
-  const syncPlayback = useRef<(paused: boolean) => void>()
   const [ready, setReady] = useState(false)
-  const [paused, setPaused] = useState(false)
 
   useEffect(() => {
     if (!holder.current) return
@@ -15,17 +11,13 @@ export function Workstation() {
     const query = window.matchMedia('(prefers-reduced-motion: reduce)')
     let alive = true
     let inView = typeof IntersectionObserver === 'undefined'
-    let userPaused = false
+    let loadTimer: ReturnType<typeof setTimeout> | undefined
     let instance: import('lottie-web').AnimationItem | undefined
 
     function sync() {
       if (!instance?.isLoaded) return
-      if (userPaused || !inView || document.hidden || query.matches) instance.pause()
+      if (!inView || document.hidden || query.matches) instance.pause()
       else instance.play()
-    }
-    syncPlayback.current = (nextPaused) => {
-      userPaused = nextPaused
-      sync()
     }
 
     function updateReady() {
@@ -35,17 +27,19 @@ export function Workstation() {
     }
 
     async function load() {
-      if (instance || query.matches) return
+      if (instance || query.matches || !inView) return
       try {
         const { default: lottie } = await import('lottie-web/build/player/lottie_light')
-        if (!alive || instance || query.matches) return
+        if (!alive || instance || query.matches || !inView) return
         instance = lottie.loadAnimation({
           container,
           renderer: 'svg',
           loop: true,
           autoplay: false,
-          path: '/art/workstation.json',
+          path: `/art/${variant}.json`,
         })
+        // Render at the animation's authored frame rate instead of redrawing duplicate frames.
+        instance.setSubframe(false)
         instance.addEventListener('DOMLoaded', updateReady)
         instance.addEventListener('data_failed', () => {
           if (!alive) return
@@ -58,50 +52,45 @@ export function Workstation() {
       }
     }
 
+    function scheduleLoad() {
+      if (instance || query.matches || !inView || loadTimer) return
+      // Keep the static illustration visible while initial rendering settles.
+      loadTimer = setTimeout(() => {
+        loadTimer = undefined
+        void load()
+      }, variant === 'workstation' ? 2500 : 0)
+    }
+
     function changeMotion() {
       updateReady()
-      void load()
+      scheduleLoad()
     }
     const observer = typeof IntersectionObserver === 'undefined' ? undefined : new IntersectionObserver(([entry]) => {
       inView = entry.isIntersecting
+      if (inView) scheduleLoad()
       sync()
     })
     observer?.observe(container)
     query.addEventListener('change', changeMotion)
     document.addEventListener('visibilitychange', sync)
-    void load()
+    scheduleLoad()
     return () => {
       alive = false
-      syncPlayback.current = undefined
+      if (loadTimer) clearTimeout(loadTimer)
       observer?.disconnect()
       query.removeEventListener('change', changeMotion)
       document.removeEventListener('visibilitychange', sync)
       instance?.destroy()
     }
-  }, [])
-
-  useEffect(() => syncPlayback.current?.(paused), [paused])
+  }, [variant])
 
   return (
-    <>
       <div
-        className={ready ? 'workstation is-ready' : 'workstation'}
+        className={`workstation ${variant === 'schedule' ? 'workstation-schedule' : ''}${ready ? ' is-ready' : ''}`}
         role="img"
-        aria-label="Ilustrasi komputer lab dan lembar jadwal"
+        aria-label={variant === 'schedule' ? 'Ilustrasi jadwal peminjaman laboratorium' : 'Ilustrasi komputer lab dan lembar jadwal'}
       >
         <div aria-hidden="true" ref={holder} />
       </div>
-      {ready && (
-        <Button
-          variant="outline"
-          size="icon"
-          className="workstation-toggle"
-          aria-label={paused ? 'Putar animasi ilustrasi' : 'Jeda animasi ilustrasi'}
-          onClick={() => setPaused((current) => !current)}
-        >
-          {paused ? <Play size={18} aria-hidden="true" /> : <Pause size={18} aria-hidden="true" />}
-        </Button>
-      )}
-    </>
   )
 }

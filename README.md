@@ -1,6 +1,6 @@
 # SISFOR Lab Booking System
 
-Sistem peminjaman lab dengan UI neo brutalism menggunakan Next.js, PostgreSQL, shadcn/ui, Aceternity UI, dan Auth.js
+Sistem peminjaman lab menggunakan Next.js, PostgreSQL, shadcn/ui, Aceternity UI, dan Auth.js.
 
 ## Fitur
 
@@ -8,12 +8,12 @@ Sistem peminjaman lab dengan UI neo brutalism menggunakan Next.js, PostgreSQL, s
 ✓ **Form Peminjaman** - Isi form untuk mengajukan peminjaman lab
 ✓ **Admin Dashboard** - Panel CMS untuk melihat dan mengelola semua peminjaman
 ✓ **Approve/Reject Bookings** - Admin bisa menyetujui atau menolak peminjaman
-✓ **Neo Brutalism Design** - UI bold dan modern dengan tema neo brutalism
+✓ **Neo-brutalism responsif** - Tampilan berani dengan palet lima warna Lab SISFOR
 ✓ **Smooth Animations** - Animasi halus menggunakan GSAP dan anime.js
 
 ## Tech Stack
 
-- **Frontend**: Next.js 14, React, TypeScript
+- **Frontend**: Next.js 16, React, TypeScript
 - **Backend**: Next.js API Routes
 - **Database**: PostgreSQL
 - **UI Components**: shadcn/ui, Tailwind CSS
@@ -23,7 +23,7 @@ Sistem peminjaman lab dengan UI neo brutalism menggunakan Next.js, PostgreSQL, s
 
 ## Prerequisites
 
-- Node.js 18+
+- Node.js 20.19+, 22.13+, atau 24+
 - PostgreSQL 13+
 - npm atau yarn
 
@@ -181,7 +181,7 @@ Admin masuk melalui `/admin/login` dengan ID dan kata sandi yang dikonfigurasi d
 
 ## Desain dan konfigurasi
 
-Palet Bata & Pasir, tipografi, serta status interaktif diatur di `src/globals.css`. Ikon Potlab dan ilustrasi komputer Lottie disajikan dari folder `public`.
+Palet Pine Teal, Dark Cyan, Emerald, Light Bronze, dan Medium Violet Red, tipografi, serta status interaktif diatur di `src/globals.css`. Ikon Potlab dan ilustrasi komputer Lottie disajikan dari folder `public`.
 
 ### Change PostgreSQL Credentials
 
@@ -255,6 +255,8 @@ npx prisma migrate dev --name fix_migration_name
 - Enable Next.js Image Optimization
 
 ## Security Considerations
+
+Untuk mengurangi pemesanan otomatis, buat widget [Cloudflare Turnstile](https://developers.cloudflare.com/turnstile/get-started/), batasi hostname di dashboard, lalu atur `NEXT_PUBLIC_TURNSTILE_SITE_KEY` dan `TURNSTILE_SECRET_KEY` di Vercel Project Settings → Environment Variables untuk environment yang sesuai. Deploy ulang setelah mengubah keduanya karena site key disertakan saat build. Jika keduanya kosong, proteksi ini tidak aktif; jika hanya satu yang diisi, pengajuan ditolak sampai konfigurasi lengkap. Turnstile membatasi bot, bukan memverifikasi identitas mahasiswa atau dosen.
 
 ⚠️ **Important**: 
 - Change default password di production

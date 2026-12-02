@@ -1,5 +1,6 @@
 import { StatusLookup } from '@/components/status-lookup'
-export default function Status({ searchParams }: { searchParams: { id?: string } }) {
-  const id = typeof searchParams.id === 'string' ? searchParams.id.trim() : ''
+export default async function Status({ searchParams }: { searchParams: Promise<{ id?: string }> }) {
+  const query = await searchParams
+  const id = typeof query.id === 'string' ? query.id.trim() : ''
   return <StatusLookup key={id} initialId={id} />
 }

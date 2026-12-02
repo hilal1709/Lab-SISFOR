@@ -8,7 +8,7 @@ import { bookingDay, bookingTransaction, findBookingConflict } from '@/lib/booki
 import { validDate } from '@/lib/lab-date'
 
 export const dynamic = 'force-dynamic'
-type Context = { params: { id: string } }
+type Context = { params: Promise<{ id: string }> }
 
 const patchFields = z.object({
   fullName: z.string().trim().min(1).optional(),
@@ -25,8 +25,9 @@ const patchFields = z.object({
 
 export async function GET(_request: NextRequest, { params }: Context) {
   try {
+    const { id } = await params
     const booking = await prisma.booking.findUnique({
-      where: { id: params.id },
+      where: { id },
       select: receiptFields,
     })
     return booking
@@ -41,6 +42,7 @@ export async function PATCH(request: NextRequest, { params }: Context) {
   const denied = await requireAdmin()
   if (denied) return denied
   try {
+    const { id } = await params
     const parsed = patchFields.safeParse(await request.json().catch(() => null))
     if (!parsed.success)
       return NextResponse.json({ error: 'Data perubahan tidak valid.' }, { status: 400 })
@@ -53,7 +55,7 @@ export async function PATCH(request: NextRequest, { params }: Context) {
     if (body.date !== undefined && (!day || !validDate(day) || !Number.isFinite(Date.parse(body.date))))
       return NextResponse.json({ error: 'Tanggal tidak valid.' }, { status: 400 })
     const result = await bookingTransaction(async (tx) => {
-      const current = await tx.booking.findUnique({ where: { id: params.id }, select: receiptFields })
+      const current = await tx.booking.findUnique({ where: { id }, select: receiptFields })
       if (!current) return { error: 'ID peminjaman tidak ditemukan.', status: 404 }
       const currentSlots = bookingTimeSlots(current)
       if (currentSlots.length > 1 && body.timeSlot !== undefined && body.timeSlots === undefined)
@@ -95,7 +97,8 @@ export async function DELETE(_request: NextRequest, { params }: Context) {
   const denied = await requireAdmin()
   if (denied) return denied
   try {
-    await prisma.booking.delete({ where: { id: params.id }, select: { id: true } })
+    const { id } = await params
+    await prisma.booking.delete({ where: { id }, select: { id: true } })
     return NextResponse.json({ ok: true })
   } catch {
     return NextResponse.json(

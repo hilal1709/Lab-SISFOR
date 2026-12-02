@@ -2,13 +2,14 @@ import { NextRequest, NextResponse } from 'next/server'
 import { requireAdmin } from '@/lib/auth'
 import { prisma } from '@/lib/prisma'
 
-export async function DELETE(_request: NextRequest, { params }: { params: { id: string } }) {
+export async function DELETE(_request: NextRequest, { params }: { params: Promise<{ id: string }> }) {
   const denied = await requireAdmin()
   if (denied) return denied
 
   try {
+    const { id } = await params
     await prisma.labGallery.delete({
-      where: { id: params.id },
+      where: { id },
     })
     return NextResponse.json({ ok: true })
   } catch (error) {

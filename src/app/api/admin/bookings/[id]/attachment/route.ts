@@ -2,13 +2,14 @@ import { NextRequest, NextResponse } from 'next/server'
 import { requireAdmin } from '@/lib/auth'
 import { prisma } from '@/lib/prisma'
 
-export async function GET(request: NextRequest, { params }: { params: { id: string } }) {
+export async function GET(request: NextRequest, { params }: { params: Promise<{ id: string }> }) {
   const denied = await requireAdmin()
   if (denied) return denied
+  const { id } = await params
   const kind = request.nextUrl.searchParams.get('kind')
   if (kind !== 'ktm' && kind !== 'korin') return new NextResponse(null, { status: 400 })
   const record = await prisma.booking.findUnique({
-    where: { id: params.id },
+    where: { id },
     select: {
       ktmData: kind === 'ktm',
       ktmFilename: kind === 'ktm',

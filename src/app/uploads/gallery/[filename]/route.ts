@@ -11,12 +11,13 @@ const imageTypes: Record<string, string> = {
 
 // next start indexes public/ at startup. Serve uploads created after that snapshot.
 export const dynamic = 'force-dynamic'
-export async function GET(_request: Request, { params }: { params: { filename: string } }) {
-  const match = /^\d+-[\da-f]{8}(?:-[\da-f]{4}){3}-[\da-f]{12}\.(png|jpe?g|webp)$/i.exec(params.filename)
+export async function GET(_request: Request, { params }: { params: Promise<{ filename: string }> }) {
+  const { filename } = await params
+  const match = /^\d+-[\da-f]{8}(?:-[\da-f]{4}){3}-[\da-f]{12}\.(png|jpe?g|webp)$/i.exec(filename)
   if (!match) return new NextResponse(null, { status: 404 })
 
   try {
-    const bytes = await readFile(path.join(process.cwd(), 'public', 'uploads', 'gallery', params.filename))
+    const bytes = await readFile(path.join(process.cwd(), 'public', 'uploads', 'gallery', filename))
     return new Response(new Uint8Array(bytes), {
       headers: {
         'Content-Type': imageTypes[match[1].toLowerCase()],

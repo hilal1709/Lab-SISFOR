@@ -10,6 +10,28 @@ import { prisma } from '@/lib/prisma'
 
 export const dynamic = 'force-dynamic'
 
+const MAX_REQUEST_BYTES = 2 * BOOKING_ATTACHMENT_LIMIT + 64 * 1024
+
+async function boundedBody(request: NextRequest): Promise<Request | null> {
+  const length = request.headers.get('content-length')
+  if (length && /^\d+$/.test(length) && Number(length) > MAX_REQUEST_BYTES) return null
+  const reader = request.body?.getReader()
+  if (!reader) return new Request(request.url, { method: 'POST', headers: request.headers })
+  const chunks: Uint8Array[] = []
+  let size = 0
+  while (true) {
+    const { done, value } = await reader.read()
+    if (done) break
+    size += value.byteLength
+    if (size > MAX_REQUEST_BYTES) {
+      void reader.cancel().catch(() => undefined)
+      return null
+    }
+    chunks.push(value)
+  }
+  return new Request(request.url, { method: 'POST', headers: request.headers, body: new Uint8Array(Buffer.concat(chunks)) })
+}
+
 export async function GET(request: NextRequest) {
   try {
     const day = request.nextUrl.searchParams.get('date')
@@ -71,9 +93,11 @@ async function attachment(
 
 export async function POST(request: NextRequest) {
   try {
+    const bounded = await boundedBody(request)
+    if (!bounded) return NextResponse.json({ error: 'Ukuran pengajuan terlalu besar.' }, { status: 413 })
     const multipart = request.headers.get('content-type')?.includes('multipart/form-data')
-    const form = multipart ? await request.formData().catch(() => null) : null
-    const input: unknown = multipart ? form : await request.json().catch(() => null)
+    const form = multipart ? await bounded.formData().catch(() => null) : null
+    const input: unknown = multipart ? form : await bounded.json().catch(() => null)
     if (!input || typeof input !== 'object' || Array.isArray(input))
       return NextResponse.json({ error: 'Data pengajuan tidak valid.' }, { status: 400 })
     const get = (key: string): unknown =>
@@ -81,6 +105,26 @@ export async function POST(request: NextRequest) {
     const field = (key: string): string => {
       const value = get(key)
       return typeof value === 'string' ? value.trim() : ''
+    }
+    const siteKey = process.env.NEXT_PUBLIC_TURNSTILE_SITE_KEY
+    const secret = process.env.TURNSTILE_SECRET_KEY
+    if (siteKey || secret) {
+      if (!siteKey || !secret) return NextResponse.json({ error: 'Verifikasi peminjaman belum dikonfigurasi.' }, { status: 503 })
+      const token = field('cf-turnstile-response')
+      if (!token || token.length > 2048) return NextResponse.json({ error: 'Selesaikan verifikasi keamanan terlebih dahulu.' }, { status: 400 })
+      try {
+        const response = await fetch('https://challenges.cloudflare.com/turnstile/v0/siteverify', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/x-www-form-urlencoded' },
+          body: new URLSearchParams({ secret, response: token }),
+          signal: AbortSignal.timeout(5000),
+        })
+        const result: { success?: boolean; action?: string } = await response.json()
+        if (!response.ok || result.success !== true || result.action !== 'booking')
+          return NextResponse.json({ error: 'Verifikasi keamanan gagal. Silakan coba lagi.' }, { status: 403 })
+      } catch {
+        return NextResponse.json({ error: 'Verifikasi keamanan sedang tidak tersedia.' }, { status: 503 })
+      }
     }
     const rawBorrowerType = get('borrowerType')
     const borrowerType = (form ? rawBorrowerType === null : rawBorrowerType === undefined)

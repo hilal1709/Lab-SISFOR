@@ -1,6 +1,6 @@
 'use client'
 import Link from 'next/link'
-import { useState } from 'react'
+import { useEffect, useRef, useState } from 'react'
 import { LAB_TIME_SLOT_OPTIONS } from '@/lib/lab-time-slots'
 import { dateLabel, shiftDate, validDate } from '@/lib/lab-date'
 import { useRemote } from '@/lib/client-data'
@@ -16,7 +16,31 @@ export function ScheduleBoard({
   compact?: boolean
 }) {
   const [date, setDate] = useState(initialDate)
+  const board = useRef<HTMLDivElement>(null)
   const slots = useRemote<{ timeSlot: string }[]>('/api/bookings?date=' + date)
+  useEffect(() => {
+    if (!compact || slots.loading || slots.error || !board.current) return
+    const motion = matchMedia('(prefers-reduced-motion: reduce)')
+    if (motion.matches) return
+    const labels = Array.from(board.current.querySelectorAll<HTMLElement>('.slot-state'))
+    let alive = true
+    let stop: (() => void) | undefined
+    function begin() {
+      void import('animejs').then(({ default: anime }) => {
+        if (!alive || motion.matches) return
+        anime({ targets: labels, translateY: [10, 0], opacity: [0.6, 1], delay: anime.stagger(65), duration: 450, easing: 'easeOutExpo', complete: () => labels.forEach((label) => { label.style.removeProperty('transform'); label.style.removeProperty('opacity') }) })
+        stop = () => { anime.remove(labels); labels.forEach((label) => { label.style.removeProperty('transform'); label.style.removeProperty('opacity') }) }
+      })
+    }
+    const observer = typeof IntersectionObserver === 'undefined' ? undefined : new IntersectionObserver(([entry]) => {
+      if (entry.isIntersecting) { observer?.disconnect(); begin() }
+    }, { rootMargin: '100px' })
+    if (observer) observer.observe(board.current)
+    else begin()
+    const reduce = () => { if (motion.matches) stop?.() }
+    motion.addEventListener('change', reduce)
+    return () => { alive = false; observer?.disconnect(); motion.removeEventListener('change', reduce); stop?.() }
+  }, [compact, date, slots.loading, slots.error])
   const occupied = new Set(slots.data?.map((row) => row.timeSlot))
   const visible = compact ? LAB_TIME_SLOT_OPTIONS.slice(0, 4) : LAB_TIME_SLOT_OPTIONS
   const Heading = compact ? 'h2' : 'h1'
@@ -63,17 +87,18 @@ export function ScheduleBoard({
           </div>
         )}
       </div>
+      {slots.loading && <span className="sr-only" role="status">Memuat jadwal laboratorium</span>}
       {slots.error ? (
         <Banner retry={slots.retry}>Jadwal belum bisa dimuat.</Banner>
       ) : (
-        <div className={'board ' + (compact ? 'board-compact' : '')} aria-busy={slots.loading}>
+        <div ref={board} className={'board ' + (compact ? 'board-compact' : '')} aria-busy={slots.loading}>
           {visible.map((slot) => {
             const taken = occupied.has(slot.value)
             const inner = (
               <>
                 <span className="slot-time">{slot.label}</span>
                 {slots.loading ? (
-                  <span className="slot-placeholder" aria-label="Memuat sesi" />
+                  <span className="slot-placeholder" aria-hidden="true" />
                 ) : (
                   <span className="slot-state">
                     <i className={taken ? 'occupied' : ''} />

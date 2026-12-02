@@ -1,5 +1,6 @@
 'use client'
 import Link from 'next/link'
+import Script from 'next/script'
 import { useRef, useState, type FormEvent } from 'react'
 import { toast } from 'sonner'
 import { BOOKING_ATTACHMENT_LIMIT, borrowerLabels, type BorrowerType, type Receipt } from '@/lib/booking'
@@ -25,12 +26,19 @@ const programs = [
   'Sistem Informasi',
 ]
 
+type TurnstileWindow = Window & { turnstile?: {
+  render: (element: HTMLElement, options: { sitekey: string; action: string }) => string
+  reset: (widgetId: string) => void
+} }
+
 export function BookingForm({
   initialDate,
   initialTime,
+  turnstileSiteKey,
 }: {
   initialDate: string
   initialTime: string
+  turnstileSiteKey: string
 }) {
   const [date, setDate] = useState(initialDate),
     [times, setTimes] = useState(initialTime ? [initialTime] : []),
@@ -39,6 +47,8 @@ export function BookingForm({
     [busy, setBusy] = useState(false),
     [error, setError] = useState('')
   const summary = useRef<HTMLDivElement>(null)
+  const turnstileElement = useRef<HTMLDivElement>(null)
+  const turnstileWidget = useRef<string | null>(null)
   const slots = useRemote<{ timeSlot: string }[]>(
     date && !booking ? '/api/bookings?date=' + date : null,
   )
@@ -69,6 +79,7 @@ export function BookingForm({
       window.scrollTo({ top: 0, behavior: 'instant' })
     } catch (err) {
       setError((err as Error).message)
+      if (turnstileWidget.current) (window as TurnstileWindow).turnstile?.reset(turnstileWidget.current)
       slots.retry()
     } finally {
       setBusy(false)
@@ -168,6 +179,7 @@ export function BookingForm({
                               const next = e.currentTarget.checked
                               setTimes((current) => next ? [...current, value] : current.filter((slot) => slot !== value))
                               setError('')
+                              void pulse(e.currentTarget.closest('label'))
                               void pulse(summary.current)
                             }}
                           />
@@ -203,6 +215,16 @@ export function BookingForm({
                 </label>
               </div>
             </fieldset>
+            {turnstileSiteKey && (
+              <>
+                <div ref={turnstileElement} />
+                <Script src="https://challenges.cloudflare.com/turnstile/v0/api.js?render=explicit" onReady={() => {
+                  const turnstile = (window as TurnstileWindow).turnstile
+                  if (turnstile && turnstileElement.current && !turnstileWidget.current)
+                    turnstileWidget.current = turnstile.render(turnstileElement.current, { sitekey: turnstileSiteKey, action: 'booking' })
+                }} />
+              </>
+            )}
             {error && conflicting.length === 0 && <Banner>{error}</Banner>}
             {slots.error && (
               <Banner retry={slots.retry}>Ketersediaan sesi belum bisa dimuat.</Banner>
