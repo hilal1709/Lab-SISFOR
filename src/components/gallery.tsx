@@ -14,18 +14,8 @@ const GallerySlider = dynamic(() => import('./gallery-slider').then((module) => 
 })
 
 export function Gallery() {
-  const slider = useRef<Slider | null>(null)
-  const [index, setIndex] = useState(0)
-  const [sliderReady, setSliderReady] = useState(false)
   const [reducedMotion, setReducedMotion] = useState(true)
   const gallery = useRemote<GalleryItem[]>('/api/gallery')
-  useEffect(() => {
-    if (gallery.loading || gallery.error || !gallery.data?.length) {
-      slider.current = null
-      setSliderReady(false)
-      setIndex(0)
-    }
-  }, [gallery.loading, gallery.error, gallery.data?.length])
   useEffect(() => {
     const query = matchMedia('(prefers-reduced-motion: reduce)')
     const update = () => setReducedMotion(query.matches)
@@ -68,9 +58,23 @@ export function Gallery() {
       refresh?.()
     }
   }, [reducedMotion])
-  const items = gallery.data || []
   return (
     <section className="gallery" data-home-reveal>
+      <GalleryContent key={gallery.data?.length ? 'photos' : 'empty'} gallery={gallery} reducedMotion={reducedMotion} />
+    </section>
+  )
+}
+
+function GalleryContent({ gallery, reducedMotion }: {
+  gallery: ReturnType<typeof useRemote<GalleryItem[]>>
+  reducedMotion: boolean
+}) {
+  const slider = useRef<Slider | null>(null)
+  const [index, setIndex] = useState(0)
+  const [sliderReady, setSliderReady] = useState(false)
+  const items = gallery.data || []
+  return (
+    <>
       <div className="section-head">
         <h2>Galeri lab</h2>
         {items.length > 1 && (
@@ -114,6 +118,6 @@ export function Gallery() {
       ) : (
         <GallerySlider items={items} reducedMotion={reducedMotion} onSwiper={(value) => { slider.current = value; setSliderReady(true) }} onIndexChange={setIndex} />
       )}
-    </section>
+    </>
   )
 }

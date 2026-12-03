@@ -54,6 +54,41 @@ model LabGallery {
   sortOrder   Int      @default(0)
   createdAt   DateTime @default(now())
   updatedAt   DateTime @updatedAt
+  uploadFilename String?
+  upload GalleryUpload? @relation(fields: [uploadFilename], references: [filename], onDelete: Restrict, onUpdate: Restrict)
 
   @@index([sortOrder, createdAt])
+  @@index([uploadFilename])
+}
+
+model GalleryUpload {
+  filename    String       @id
+  contentType String
+  content     Bytes
+  createdAt   DateTime     @default(now())
+  entries     LabGallery[]
+
+  @@index([createdAt])
+}
+
+model RateLimitBucket {
+  scope     String
+  clientKey String
+  expiresAt DateTime
+  hits      Int
+
+  @@id([scope, clientKey, expiresAt])
+  @@index([expiresAt])
+}
+
+model AuditEvent {
+  id           String   @id @default(uuid())
+  actor        String
+  action       String
+  resourceHash String?
+  outcome      String
+  requestId    String
+  createdAt    DateTime @default(now())
+
+  @@index([createdAt])
 }

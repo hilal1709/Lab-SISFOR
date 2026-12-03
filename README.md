@@ -57,14 +57,12 @@ ADMIN_KEY="<kata sandi admin>"
 
 ### 4. Initialize Database
 
-```bash
-npx prisma migrate dev --name init
-```
+Ekspor `DATABASE_URL` untuk role pengelola skema di terminal sebelum menjalankan Prisma CLI.
 
-Ini akan:
-- Membuat semua tables
-- Generate Prisma Client
-- Seed database (jika ada)
+```bash
+npx prisma migrate deploy
+npx prisma generate
+```
 
 ### 5. Start Development Server
 
@@ -120,7 +118,7 @@ prisma/
 ## API Endpoints
 
 ### GET /api/bookings
-Daftar pengajuan khusus admin. Tambahkan `?date=YYYY-MM-DD` untuk jadwal publik yang mengembalikan `{ "timeSlot": "09:30" }` per sesi terisi.
+Daftar pengajuan khusus admin. Tambahkan `?date=YYYY-MM-DD` untuk jadwal publik yang mengembalikan `timeSlot` dan `fullName` per sesi terisi.
 
 **Response:**
 ```json
@@ -198,19 +196,21 @@ Ubah daftar sesi di `src/lib/lab-time-slots.ts`. Semua tanggal jadwal menggunaka
 
 ### Deploy to Vercel
 
-```bash
-npm install -g vercel
-vercel
-```
+1. Siapkan database Preview terpisah dengan data uji. Atur `DATABASE_URL`, `AUTH_SECRET`, `ADMIN_ID`, `ADMIN_KEY`, `RATE_LIMIT_SECRET`, dan kedua kunci Turnstile untuk masing-masing environment. Simpan kredensial server sebagai Secret. Aktifkan akses ke [System Environment Variables](https://vercel.com/docs/environment-variables/system-environment-variables#enable-system-environment-variables) agar rate limit mengenali IP dari Vercel. `NEXTAUTH_URL` yang diatur manual harus memakai alamat HTTPS deployment. Gateway OpenWA opsional dan memakai HTTPS di produksi.
+2. Pada database lama yang dibuat dengan `prisma db push`, cocokkan tabel, kolom, dan indeks dengan migrasi `0001_initial`, `0002_add_prodi`, dan `0003_booking_details` pada salinan database. Jalankan `npx prisma migrate status`. Untuk setiap migrasi lama yang strukturnya terverifikasi sudah ada dan belum tercatat, jalankan `npx prisma migrate resolve --applied NAMA_MIGRASI`.
+3. Set `DATABASE_URL` di proses migrasi ke koneksi langsung milik role pengelola skema dengan `sslmode=require&sslaccept=strict`. Jalankan `npx prisma migrate deploy`. Buat role PostgreSQL `sisfor_runtime` melalui SQL dengan hak login dan kata sandi unik. Jalankan `prisma/runtime-grants.sql` sebagai pengelola skema. Isi `DATABASE_URL` aplikasi dengan koneksi role `sisfor_runtime`. Gunakan koneksi pooler jika tersedia.
+4. Deploy Preview, lalu uji HTTPS, login, pengajuan dan cek status, lampiran, serta unggahan galeri. Terapkan urutan migrasi lalu deploy yang sama untuk produksi. Admin dengan cookie sesi lama perlu login ulang setelah rilis.
+
+`npm run build` menghasilkan Prisma Client dan membangun Next.js. Migrasi dijalankan melalui langkah deployment di atas.
 
 ### Deploy to Other Platforms
 
-1. Build production:
+1. Terapkan migrasi dan izin database melalui langkah yang sama, lalu build:
 ```bash
 npm run build
 ```
 
-2. Jalankan `npm start` dengan URL aplikasi dan konfigurasi database yang sesuai.
+2. Jalankan `npm start` dengan `NEXTAUTH_URL` HTTPS dan konfigurasi database runtime. Deployment tanpa IP tepercaya dari Vercel memakai satu bucket pembatasan per kelompok rute.
 
 **Note**: Pastikan PostgreSQL tersedia di production
 
@@ -256,7 +256,7 @@ npx prisma migrate dev --name fix_migration_name
 
 ## Security Considerations
 
-Untuk mengurangi pemesanan otomatis, buat widget [Cloudflare Turnstile](https://developers.cloudflare.com/turnstile/get-started/), batasi hostname di dashboard, lalu atur `NEXT_PUBLIC_TURNSTILE_SITE_KEY` dan `TURNSTILE_SECRET_KEY` di environment deployment. Deploy ulang setelah mengubah keduanya karena site key disertakan saat build. Di produksi, pengajuan ditolak sampai kedua kunci terkonfigurasi; dalam pengembangan lokal keduanya boleh kosong. Turnstile membatasi bot, bukan memverifikasi identitas mahasiswa atau dosen. Terapkan juga rate limiting pada endpoint `POST /api/bookings` di penyedia hosting atau WAF.
+Untuk mengurangi pemesanan otomatis, buat widget [Cloudflare Turnstile](https://developers.cloudflare.com/turnstile/get-started/), batasi hostname di dashboard, lalu atur `NEXT_PUBLIC_TURNSTILE_SITE_KEY` dan `TURNSTILE_SECRET_KEY` di environment deployment. Deploy ulang setelah mengubah keduanya karena site key disertakan saat build. Di produksi, pengajuan memerlukan kedua kunci. Pengembangan lokal dapat memakai kedua kunci kosong. API memverifikasi hostname dan action Turnstile dan mengembalikan `429` dengan `Retry-After` ketika batas permintaan tercapai.
 
 ⚠️ **Important**: 
 - Change default password di production

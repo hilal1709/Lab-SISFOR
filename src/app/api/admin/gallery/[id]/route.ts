@@ -1,19 +1,25 @@
 import { NextRequest, NextResponse } from 'next/server'
+import { audit } from '@/lib/audit'
 import { requireAdmin } from '@/lib/auth'
+import { validRecordId } from '@/lib/booking-input'
+import { pruneGalleryUploads } from '@/lib/gallery'
 import { prisma } from '@/lib/prisma'
 
-export async function DELETE(_request: NextRequest, { params }: { params: Promise<{ id: string }> }) {
-  const denied = await requireAdmin()
-  if (denied) return denied
-
+export async function DELETE(request: NextRequest, { params }: { params: Promise<{ id: string }> }) {
   try {
+    const admin = await requireAdmin(request)
+    if (admin instanceof Response) return admin
     const { id } = await params
-    await prisma.labGallery.delete({
-      where: { id },
+    if (!validRecordId(id)) return NextResponse.json({ error: 'Foto tidak ditemukan.' }, { status: 404 })
+    const deleted = await prisma.$transaction(async (tx) => {
+      const { count } = await tx.labGallery.deleteMany({ where: { id } })
+      if (count) await audit(tx, { ...admin, action: 'gallery.delete', resourceId: id })
+      return count > 0
     })
+    if (!deleted) return NextResponse.json({ error: 'Foto tidak ditemukan.' }, { status: 404 })
+    await pruneGalleryUploads()
     return NextResponse.json({ ok: true })
-  } catch (error) {
-    console.error('DELETE admin gallery error:', error)
-    return NextResponse.json({ error: 'Gagal menghapus item galeri' }, { status: 500 })
+  } catch {
+    return NextResponse.json({ error: 'Gagal menghapus item galeri' }, { status: 503 })
   }
 }

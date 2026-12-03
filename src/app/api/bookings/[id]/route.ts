@@ -1,49 +1,54 @@
 import { NextRequest, NextResponse } from 'next/server'
 import { z } from 'zod'
+import { audit } from '@/lib/audit'
 import { prisma } from '@/lib/prisma'
 import { parseLabTimeSlots } from '@/lib/lab-time-slots'
 import { requireAdmin } from '@/lib/auth'
-import { BOOKING_TEXT_LIMITS, bookingTimeSlots, receiptFields, withBookingTimeSlots } from '@/lib/booking'
+import { bookingTimeSlots, receiptFields, withBookingTimeSlots } from '@/lib/booking'
+import { bookingInputFields, validRecordId } from '@/lib/booking-input'
 import { bookingDay, bookingTransaction, findBookingConflict } from '@/lib/booking-db'
 import { validDate } from '@/lib/lab-date'
+import { rateLimit } from '@/lib/rate-limit'
+import { bodyErrorResponse, readJson } from '@/lib/request-body'
 
 export const dynamic = 'force-dynamic'
 type Context = { params: Promise<{ id: string }> }
 
-const patchFields = z.object({
-  fullName: z.string().trim().min(1).max(BOOKING_TEXT_LIMITS.fullName).optional(),
-  studentId: z.string().trim().min(1).max(BOOKING_TEXT_LIMITS.studentId).optional(),
-  borrowerId: z.string().trim().min(1).max(BOOKING_TEXT_LIMITS.studentId).optional(),
-  borrowerType: z.enum(['mahasiswa', 'dosen']).optional(),
-  prodi: z.string().trim().min(1).max(BOOKING_TEXT_LIMITS.prodi).optional(),
-  purpose: z.string().trim().min(1).max(BOOKING_TEXT_LIMITS.purpose).optional(),
-  status: z.enum(['pending', 'approved', 'rejected']).optional(),
-  timeSlot: z.string().optional(),
-  timeSlots: z.array(z.string()).optional(),
-  date: z.string().optional(),
-})
+const patchFields = z.strictObject({
+  ...bookingInputFields,
+  status: z.enum(['pending', 'approved', 'rejected']),
+  date: z.string().max(35),
+}).partial().refine((value) => Object.keys(value).length > 0)
 
-export async function GET(_request: NextRequest, { params }: Context) {
+function notFound() {
+  return NextResponse.json({ error: 'ID peminjaman tidak ditemukan.' }, { status: 404 })
+}
+
+export async function GET(request: NextRequest, { params }: Context) {
   try {
+    const denied = await rateLimit(request, 'status')
+    if (denied) return denied
     const { id } = await params
+    if (!validRecordId(id)) return notFound()
     const booking = await prisma.booking.findUnique({
       where: { id },
       select: receiptFields,
     })
     return booking
       ? NextResponse.json(withBookingTimeSlots(booking))
-      : NextResponse.json({ error: 'ID peminjaman tidak ditemukan.' }, { status: 404 })
+      : notFound()
   } catch {
     return NextResponse.json({ error: 'Status belum bisa dimuat. Coba lagi.' }, { status: 503 })
   }
 }
 
 export async function PATCH(request: NextRequest, { params }: Context) {
-  const denied = await requireAdmin()
-  if (denied) return denied
   try {
+    const admin = await requireAdmin(request)
+    if (admin instanceof Response) return admin
     const { id } = await params
-    const parsed = patchFields.safeParse(await request.json().catch(() => null))
+    if (!validRecordId(id)) return notFound()
+    const parsed = patchFields.safeParse(await readJson(request))
     if (!parsed.success)
       return NextResponse.json({ error: 'Data perubahan tidak valid.' }, { status: 400 })
     const body = parsed.data
@@ -83,27 +88,35 @@ export async function PATCH(request: NextRequest, { params }: Context) {
         },
         select: receiptFields,
       })
+      await audit(tx, { ...admin, action: 'booking.update', resourceId: id })
       return { booking }
     })
     return result.booking
       ? NextResponse.json(withBookingTimeSlots(result.booking))
       : NextResponse.json({ error: result.error }, { status: result.status })
-  } catch {
+  } catch (error) {
+    const invalid = bodyErrorResponse(error)
+    if (invalid) return invalid
     return NextResponse.json({ error: 'Perubahan belum tersimpan. Coba lagi.' }, { status: 503 })
   }
 }
 
-export async function DELETE(_request: NextRequest, { params }: Context) {
-  const denied = await requireAdmin()
-  if (denied) return denied
+export async function DELETE(request: NextRequest, { params }: Context) {
   try {
+    const admin = await requireAdmin(request)
+    if (admin instanceof Response) return admin
     const { id } = await params
-    await prisma.booking.delete({ where: { id }, select: { id: true } })
-    return NextResponse.json({ ok: true })
+    if (!validRecordId(id)) return notFound()
+    const deleted = await prisma.$transaction(async (tx) => {
+      const { count } = await tx.booking.deleteMany({ where: { id } })
+      if (count) await audit(tx, { ...admin, action: 'booking.delete', resourceId: id })
+      return count > 0
+    })
+    return deleted ? NextResponse.json({ ok: true }) : notFound()
   } catch {
     return NextResponse.json(
       { error: 'Pengajuan belum terhapus. Muat ulang daftar.' },
-      { status: 400 },
+      { status: 503 },
     )
   }
 }

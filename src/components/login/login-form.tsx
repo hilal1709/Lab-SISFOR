@@ -41,6 +41,9 @@ export function LoginForm() {
         redirect: false,
         callbackUrl: '/admin',
       })
+      if (result?.status === 429) throw new Error('Terlalu banyak percobaan masuk. Coba lagi nanti.')
+      if (result?.status === 503 || result?.error === 'AuthUnavailable')
+        throw new Error('Login admin sementara tidak tersedia.')
       if (!result?.ok || result.error) throw new Error('ID admin atau kata sandi salah. Periksa kembali.')
       window.location.assign('/admin')
     } catch (err) {

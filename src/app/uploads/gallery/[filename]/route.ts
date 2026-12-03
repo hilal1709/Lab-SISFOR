@@ -1,28 +1,27 @@
 import { readFile } from 'node:fs/promises'
-import path from 'node:path'
 import { NextResponse } from 'next/server'
-
-const imageTypes: Record<string, string> = {
-  jpg: 'image/jpeg',
-  jpeg: 'image/jpeg',
-  png: 'image/png',
-  webp: 'image/webp',
-}
+import { galleryDiskPath, galleryFileType } from '@/lib/gallery'
+import { prisma } from '@/lib/prisma'
 
 // next start indexes public/ at startup. Serve uploads created after that snapshot.
 export const dynamic = 'force-dynamic'
 export async function GET(_request: Request, { params }: { params: Promise<{ filename: string }> }) {
   const { filename } = await params
-  const match = /^\d+-[\da-f]{8}(?:-[\da-f]{4}){3}-[\da-f]{12}\.(png|jpe?g|webp)$/i.exec(filename)
-  if (!match) return new NextResponse(null, { status: 404 })
+  const type = galleryFileType(filename)
+  if (!type) return new NextResponse(null, { status: 404 })
 
   try {
-    const bytes = await readFile(path.join(process.cwd(), 'public', 'uploads', 'gallery', filename))
+    const upload = await prisma.galleryUpload.findUnique({
+      where: { filename, entries: { some: {} } },
+      select: { content: true, contentType: true },
+    })
+    if (upload && upload.contentType !== type) return new NextResponse(null, { status: 404 })
+    const bytes = upload?.content ?? await readFile(galleryDiskPath(filename))
     return new Response(new Uint8Array(bytes), {
       headers: {
-        'Content-Type': imageTypes[match[1].toLowerCase()],
+        'Content-Type': type,
         'X-Content-Type-Options': 'nosniff',
-        'Cache-Control': 'public, max-age=31536000, immutable',
+        'Cache-Control': 'public, max-age=300',
       },
     })
   } catch (error) {

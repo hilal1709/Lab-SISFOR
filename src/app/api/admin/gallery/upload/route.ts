@@ -1,43 +1,37 @@
 import { NextRequest, NextResponse } from 'next/server'
-import { promises as fs } from 'fs'
-import path from 'path'
-import { randomUUID } from 'crypto'
+import { randomUUID } from 'node:crypto'
+import { audit } from '@/lib/audit'
 import { requireAdmin } from '@/lib/auth'
-
-const ALLOWED_EXTENSIONS = new Set(['.png', '.jpg', '.jpeg', '.webp'])
+import { GALLERY_UPLOAD_LIMIT, galleryUploadPrefix, pruneGalleryUploads, verifiedImageType } from '@/lib/gallery'
+import { prisma } from '@/lib/prisma'
+import { bodyErrorResponse, JSON_LIMIT, readForm } from '@/lib/request-body'
 
 export async function POST(request: NextRequest) {
-  const denied = await requireAdmin()
-  if (denied) return denied
-
   try {
-    const formData = await request.formData()
-    const file = formData.get('file')
-
-    if (!(file instanceof File)) {
+    const admin = await requireAdmin(request)
+    if (admin instanceof Response) return admin
+    const form = await readForm(request, GALLERY_UPLOAD_LIMIT + JSON_LIMIT)
+    const entries = Array.from(form.entries())
+    const [key, file] = entries[0] ?? []
+    if (entries.length !== 1 || key !== 'file' || !(file instanceof File) || !file.size) {
       return NextResponse.json({ error: 'File wajib diunggah' }, { status: 400 })
     }
+    if (file.size > GALLERY_UPLOAD_LIMIT)
+      return NextResponse.json({ error: 'Ukuran foto maksimal 2 MB.' }, { status: 413 })
 
-    const extension = path.extname(file.name).toLowerCase()
-    if (!ALLOWED_EXTENSIONS.has(extension)) {
-      return NextResponse.json(
-        { error: 'Hanya png, jpg, jpeg, webp yang diizinkan' },
-        { status: 400 },
-      )
-    }
+    const extension = file.name.match(/\.[a-z]{2,4}$/i)?.[0].toLowerCase() ?? ''
+    const filename = `${Date.now()}-${randomUUID()}${extension}`
+    const content = Buffer.from(await file.arrayBuffer())
+    const contentType = verifiedImageType(filename, content)
+    if (!contentType) return NextResponse.json({ error: 'Isi file harus berupa foto JPG, PNG, atau WebP.' }, { status: 400 })
 
-    const bytes = await file.arrayBuffer()
-    const buffer = Buffer.from(bytes)
-    const fileName = `${Date.now()}-${randomUUID()}${extension}`
-    const uploadDir = path.join(process.cwd(), 'public', 'uploads', 'gallery')
-    const filePath = path.join(uploadDir, fileName)
-
-    await fs.mkdir(uploadDir, { recursive: true })
-    await fs.writeFile(filePath, buffer)
-
-    return NextResponse.json({ url: `/uploads/gallery/${fileName}` }, { status: 201 })
+    await prisma.$transaction(async (tx) => {
+      await tx.galleryUpload.create({ data: { filename, content, contentType }, select: { filename: true } })
+      await audit(tx, { ...admin, action: 'gallery.upload', resourceId: filename })
+    })
+    await pruneGalleryUploads()
+    return NextResponse.json({ url: galleryUploadPrefix + filename }, { status: 201 })
   } catch (error) {
-    console.error('Upload gallery image error:', error)
-    return NextResponse.json({ error: 'Gagal mengunggah gambar' }, { status: 500 })
+    return bodyErrorResponse(error) ?? NextResponse.json({ error: 'Gagal mengunggah gambar' }, { status: 503 })
   }
 }

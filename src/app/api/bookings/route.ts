@@ -1,44 +1,31 @@
+import { randomUUID } from 'node:crypto'
 import { NextRequest, NextResponse } from 'next/server'
+import { audit, auditActor } from '@/lib/audit'
 import { requireAdmin } from '@/lib/auth'
 import {
-  adminFields, BOOKING_ATTACHMENT_LIMIT, BOOKING_TEXT_LIMITS, bookingVerificationAvailable,
-  occupiedSlots, receiptFields, validBookingText, withBookingTimeSlots,
+  adminFields, BOOKING_ATTACHMENT_LIMIT, bookingVerificationAvailable, occupiedSlots, receiptFields, withBookingTimeSlots,
 } from '@/lib/booking'
 import { bookingDay, bookingTransaction, findBookingConflict } from '@/lib/booking-db'
+import { bookingFormFields, bookingSubmission } from '@/lib/booking-input'
 import { parseLabTimeSlots } from '@/lib/lab-time-slots'
 import { validDate } from '@/lib/lab-date'
 import { prisma } from '@/lib/prisma'
 import { sendOpenWANotification } from '@/lib/openwa'
+import { rateLimit } from '@/lib/rate-limit'
+import { bodyErrorResponse, MULTIPART, readForm, readJson, requestMediaType } from '@/lib/request-body'
+import { requestOrigin } from '@/lib/request-origin'
 
 export const dynamic = 'force-dynamic'
 
 const MAX_REQUEST_BYTES = 2 * BOOKING_ATTACHMENT_LIMIT + 64 * 1024
 
-async function boundedBody(request: NextRequest): Promise<Request | null> {
-  const length = request.headers.get('content-length')
-  if (length && /^\d+$/.test(length) && Number(length) > MAX_REQUEST_BYTES) return null
-  const reader = request.body?.getReader()
-  if (!reader) return new Request(request.url, { method: 'POST', headers: request.headers })
-  const chunks: Uint8Array[] = []
-  let size = 0
-  while (true) {
-    const { done, value } = await reader.read()
-    if (done) break
-    size += value.byteLength
-    if (size > MAX_REQUEST_BYTES) {
-      void reader.cancel().catch(() => undefined)
-      return null
-    }
-    chunks.push(value)
-  }
-  return new Request(request.url, { method: 'POST', headers: request.headers, body: new Uint8Array(Buffer.concat(chunks)) })
-}
-
 export async function GET(request: NextRequest) {
   try {
     const day = request.nextUrl.searchParams.get('date')
     if (day !== null) {
-      if (!validDate(day))
+      const denied = await rateLimit(request, 'public')
+      if (denied) return denied
+      if (!validDate(day) || request.nextUrl.searchParams.getAll('date').length !== 1)
         return NextResponse.json({ error: 'Tanggal tidak valid.' }, { status: 400 })
       const rows = await prisma.booking.findMany({
         where: {
@@ -49,9 +36,10 @@ export async function GET(request: NextRequest) {
       })
       return NextResponse.json(occupiedSlots(rows))
     }
-    const denied = await requireAdmin()
-    if (denied) return denied
+    const admin = await requireAdmin(request)
+    if (admin instanceof Response) return admin
     const rows = await prisma.booking.findMany({ orderBy: { createdAt: 'desc' }, select: adminFields })
+    await audit(prisma, { ...admin, action: 'booking.list' })
     return NextResponse.json(rows.map(withBookingTimeSlots))
   } catch {
     return NextResponse.json({ error: 'Data peminjaman belum bisa dimuat.' }, { status: 503 })
@@ -71,16 +59,15 @@ const formats = {
 }
 
 async function attachment(
-  file: FormDataEntryValue | null,
+  file: File | undefined,
   kind: 'ktm' | 'korin',
 ): Promise<{ error?: string; name?: string; data?: string }> {
-  if (!file || (typeof file !== 'string' && !file.name && !file.size)) return {}
+  if (!file || (!file.name && !file.size)) return {}
   const label = kind === 'ktm' ? 'Foto KTM' : 'Surat Korin'
   const formatError = {
     error: `${label} harus berupa ${kind === 'ktm' ? 'JPG atau PNG' : 'PDF, DOC, atau DOCX'}.`,
   }
-  if (typeof file === 'string' || !file.size) return formatError
-  if (file.size > BOOKING_ATTACHMENT_LIMIT) return { error: `Ukuran ${label} maksimal 2 MB.` }
+  if (!file.size || file.name.length > 255) return formatError
   const extension = file.name.match(/\.([a-z]+)$/i)?.[1].toLowerCase() ?? ''
   const allowed = kind === 'ktm' ? ['jpg', 'jpeg', 'png'] : ['pdf', 'doc', 'docx']
   if (!allowed.includes(extension)) return formatError
@@ -94,78 +81,59 @@ async function attachment(
 
 export async function POST(request: NextRequest) {
   try {
+    const denied = await rateLimit(request, 'booking')
+    if (denied) return denied
     const siteKey = process.env.NEXT_PUBLIC_TURNSTILE_SITE_KEY
     const secret = process.env.TURNSTILE_SECRET_KEY
     if (!bookingVerificationAvailable(process.env.NODE_ENV === 'production', siteKey, secret))
       return NextResponse.json({ error: 'Verifikasi keamanan belum tersedia. Hubungi pengelola laboratorium.' }, { status: 503 })
-    const bounded = await boundedBody(request)
-    if (!bounded) return NextResponse.json({ error: 'Ukuran pengajuan terlalu besar.' }, { status: 413 })
-    const multipart = request.headers.get('content-type')?.includes('multipart/form-data')
-    const form = multipart ? await bounded.formData().catch(() => null) : null
-    const input: unknown = multipart ? form : await bounded.json().catch(() => null)
-    if (!input || typeof input !== 'object' || Array.isArray(input))
-      return NextResponse.json({ error: 'Data pengajuan tidak valid.' }, { status: 400 })
-    const get = (key: string): unknown =>
-      form ? form.get(key) : (input as Record<string, unknown>)[key]
-    const field = (key: string): string => {
-      const value = get(key)
-      return typeof value === 'string' ? value.trim() : ''
-    }
+    const input = requestMediaType(request) === MULTIPART
+      ? bookingFormFields(await readForm(request, MAX_REQUEST_BYTES))
+      : await readJson(request)
+    const parsed = bookingSubmission.safeParse(input)
+    if (!parsed.success)
+      return NextResponse.json({ error: 'Periksa identitas, tanggal, sesi, dan keperluan peminjaman.' }, { status: 400 })
+    const { borrowerType, fullName, prodi, purpose, date: day } = parsed.data
+    const studentId = parsed.data.borrowerId || parsed.data.studentId
+    const timeSlots = parseLabTimeSlots(parsed.data.timeSlots ?? [parsed.data.timeSlot])
+    if (!studentId || !timeSlots)
+      return NextResponse.json({ error: 'Periksa identitas dan sesi peminjaman.' }, { status: 400 })
+    const ktmFile = borrowerType === 'mahasiswa' ? parsed.data.ktm : undefined
+    const korinFile = parsed.data.korin
+    if ([ktmFile, korinFile].some((file) => file && file.size > BOOKING_ATTACHMENT_LIMIT))
+      return NextResponse.json({ error: 'Ukuran setiap lampiran maksimal 2 MB.' }, { status: 413 })
+
     if (siteKey && secret) {
-      const token = field('cf-turnstile-response')
-      if (!token || token.length > 2048) return NextResponse.json({ error: 'Selesaikan verifikasi keamanan terlebih dahulu.' }, { status: 400 })
+      const token = parsed.data['cf-turnstile-response']
+      if (!token) return NextResponse.json({ error: 'Selesaikan verifikasi keamanan terlebih dahulu.' }, { status: 400 })
       try {
+        const origin = requestOrigin(request)
         const response = await fetch('https://challenges.cloudflare.com/turnstile/v0/siteverify', {
           method: 'POST',
           headers: { 'Content-Type': 'application/x-www-form-urlencoded' },
           body: new URLSearchParams({ secret, response: token }),
           signal: AbortSignal.timeout(5000),
+          redirect: 'error',
         })
-        const result: { success?: boolean; action?: string } = await response.json()
-        if (!response.ok || result.success !== true || result.action !== 'booking')
+        const result: { success?: boolean; action?: string; hostname?: string } = await response.json()
+        if (!response.ok || result.success !== true || result.action !== 'booking' ||
+          !origin || result.hostname !== new URL(origin).hostname)
           return NextResponse.json({ error: 'Verifikasi keamanan gagal. Silakan coba lagi.' }, { status: 403 })
       } catch {
         return NextResponse.json({ error: 'Verifikasi keamanan sedang tidak tersedia.' }, { status: 503 })
       }
     }
-    const rawBorrowerType = get('borrowerType')
-    const borrowerType = (form ? rawBorrowerType === null : rawBorrowerType === undefined)
-      ? 'mahasiswa'
-      : field('borrowerType')
-    const fullName = field('fullName'),
-      studentId = field('borrowerId') || field('studentId'),
-      prodi = field('prodi'),
-      purpose = field('purpose')
-    const day = field('date')
-    const requestedSlots = form ? form.getAll('timeSlots') : get('timeSlots')
-    const hasTimeSlots = form ? form.has('timeSlots') : requestedSlots !== undefined
-    const timeSlots = parseLabTimeSlots(hasTimeSlots ? requestedSlots : [field('timeSlot')])
-    if (
-      !validBookingText(fullName, BOOKING_TEXT_LIMITS.fullName) ||
-      !validBookingText(studentId, BOOKING_TEXT_LIMITS.studentId) ||
-      !validBookingText(prodi, BOOKING_TEXT_LIMITS.prodi) ||
-      !validBookingText(purpose, BOOKING_TEXT_LIMITS.purpose) ||
-      !validDate(day) ||
-      (borrowerType !== 'mahasiswa' && borrowerType !== 'dosen') ||
-      !timeSlots
-    ) {
-      return NextResponse.json(
-        { error: 'Periksa identitas, tanggal, sesi, dan keperluan peminjaman.' },
-        { status: 400 },
-      )
-    }
-    const ktm = await attachment(
-      borrowerType === 'mahasiswa' ? form?.get('ktm') ?? null : null,
-      'ktm',
-    )
-    const korin = await attachment(form?.get('korin') ?? null, 'korin')
+    const ktm = await attachment(ktmFile, 'ktm')
+    const korin = await attachment(korinFile, 'korin')
     if (ktm.error || korin.error)
       return NextResponse.json({ error: ktm.error || korin.error }, { status: 400 })
 
+    const actor = auditActor('public')
     const result = await bookingTransaction(async (tx) => {
       if (await findBookingConflict(tx, day, timeSlots)) return null
-      return tx.booking.create({
+      const booking = await tx.booking.create({
         data: {
+          id: randomUUID(),
           fullName,
           studentId,
           borrowerType,
@@ -181,6 +149,8 @@ export async function POST(request: NextRequest) {
         },
         select: receiptFields,
       })
+      await audit(tx, { ...actor, action: 'booking.create', resourceId: booking.id })
+      return booking
     })
     if (result) {
       const settings = await prisma.notificationSettings.findUnique({ where: { id: 'default' } }).catch(() => null)
@@ -191,13 +161,15 @@ export async function POST(request: NextRequest) {
             { url: OPENWA_URL, apiKey: OPENWA_API_KEY, sessionId: OPENWA_SESSION_ID },
             settings.whatsappNumber, { id: result.id, name: fullName, date: day, timeSlots },
           )
-        } catch (error) {
-          console.error('Notifikasi OpenWA gagal:', error)
+        } catch {
+          console.error('Notifikasi OpenWA gagal.')
         }
       }
       return NextResponse.json({ ...result, whatsappNumber: settings?.whatsappNumber || null }, { status: 201 })
     }
-  } catch {
+  } catch (error) {
+    const invalid = bodyErrorResponse(error)
+    if (invalid) return invalid
     return NextResponse.json(
       { error: 'Pengajuan belum tersimpan. Periksa koneksi lalu coba lagi.' },
       { status: 503 },

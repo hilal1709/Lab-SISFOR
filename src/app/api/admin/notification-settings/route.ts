@@ -1,12 +1,17 @@
 import { NextResponse } from 'next/server'
+import { z } from 'zod'
+import { audit } from '@/lib/audit'
 import { requireAdmin } from '@/lib/auth'
 import { prisma } from '@/lib/prisma'
+import { bodyErrorResponse, readJson } from '@/lib/request-body'
 import { normalizeWhatsAppNumber } from '@/lib/whatsapp-number'
 
-export async function GET() {
-  const denied = await requireAdmin()
-  if (denied) return denied
+const settingsInput = z.strictObject({ whatsappNumber: z.string().trim().max(32) })
+
+export async function GET(request: Request) {
   try {
+    const admin = await requireAdmin(request)
+    if (admin instanceof Response) return admin
     const settings = await prisma.notificationSettings.findUnique({ where: { id: 'default' } })
     return NextResponse.json({ whatsappNumber: settings?.whatsappNumber ?? '' })
   } catch {
@@ -15,16 +20,23 @@ export async function GET() {
 }
 
 export async function PUT(request: Request) {
-  const denied = await requireAdmin()
-  if (denied) return denied
-  const body = await request.json().catch(() => null)
-  if (typeof body?.whatsappNumber !== 'string') return NextResponse.json({ error: 'Nomor WhatsApp tidak valid.' }, { status: 400 })
-  const number = body.whatsappNumber.trim() ? normalizeWhatsAppNumber(body.whatsappNumber) : ''
-  if (number === null) return NextResponse.json({ error: 'Masukkan nomor WhatsApp yang valid, misalnya 081234567890.' }, { status: 400 })
   try {
-    await prisma.notificationSettings.upsert({ where: { id: 'default' }, create: { id: 'default', whatsappNumber: number }, update: { whatsappNumber: number } })
+    const admin = await requireAdmin(request)
+    if (admin instanceof Response) return admin
+    const parsed = settingsInput.safeParse(await readJson(request))
+    if (!parsed.success) return NextResponse.json({ error: 'Nomor WhatsApp tidak valid.' }, { status: 400 })
+    const number = parsed.data.whatsappNumber ? normalizeWhatsAppNumber(parsed.data.whatsappNumber) : ''
+    if (number === null) return NextResponse.json({ error: 'Masukkan nomor WhatsApp yang valid, misalnya 081234567890.' }, { status: 400 })
+    await prisma.$transaction(async (tx) => {
+      await tx.notificationSettings.upsert({
+        where: { id: 'default' },
+        create: { id: 'default', whatsappNumber: number },
+        update: { whatsappNumber: number },
+      })
+      await audit(tx, { ...admin, action: 'notification.update' })
+    })
     return NextResponse.json({ whatsappNumber: number })
-  } catch {
-    return NextResponse.json({ error: 'Nomor WhatsApp belum bisa disimpan.' }, { status: 503 })
+  } catch (error) {
+    return bodyErrorResponse(error) ?? NextResponse.json({ error: 'Nomor WhatsApp belum bisa disimpan.' }, { status: 503 })
   }
 }
