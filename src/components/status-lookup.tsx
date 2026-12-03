@@ -1,49 +1,55 @@
 'use client'
-import { useState } from 'react'
+
+import Link from 'next/link'
+import { useRef, useState, type FormEvent } from 'react'
 import { useRemote } from '@/lib/client-data'
 import type { Receipt } from '@/lib/booking'
-import { BookingReceipt } from './receipt'
-import { Banner } from './ui/feedback'
-import { Input } from './ui/input'
-import { Button } from './ui/button'
-import { Icon } from './ui/icon'
+import { StatusForm } from './status/status-form'
+import { StatusAside, StatusGuide } from './status/status-guide'
+import { StatusResult } from './status/status-result'
+import { useStatusMotion } from './status/use-status-motion'
 
 export function StatusLookup({ initialId }: { initialId: string }) {
-  const [input, setInput] = useState(initialId),
-    [id, setId] = useState(initialId)
+  const [input, setInput] = useState(initialId)
+  const [id, setId] = useState(initialId)
+  const root = useRef<HTMLDivElement>(null)
   const result = useRemote<Receipt>(id ? '/api/bookings/' + encodeURIComponent(id) : null)
+  const { resultRef, animateSearchIcon } = useStatusMotion(root, result.data, result.error)
+
+  function submit(event: FormEvent<HTMLFormElement>) {
+    event.preventDefault()
+    const next = input.trim()
+    if (!next) return
+    animateSearchIcon()
+    if (next === id) result.retry()
+    else setId(next)
+  }
+
   return (
-    <div className="wrap page narrow">
-      <h1>Cek status</h1>
-      <p className="intro">Masukkan ID yang tercantum pada bukti pengajuan peminjaman.</p>
-      <form
-        className="paper lookup"
-        onSubmit={(e) => {
-          e.preventDefault()
-          const next = input.trim()
-          if (!next) return
-          if (next === id) result.retry()
-          else setId(next)
-        }}
-      >
-        <label>
-          ID peminjaman
-          <Input
-            required
-            value={input}
-            onChange={(e) => setInput(e.target.value)}
-            autoCapitalize="none"
-            spellCheck={false}
-          />
-        </label>
-        <Button type="submit" disabled={result.loading}>
-          <Icon name="search" />
-          {result.loading ? 'Mencari…' : 'Cari pengajuan'}
-        </Button>
-      </form>
-      <div className="result" aria-live="polite">
-        {result.error && <Banner retry={result.retry}>{result.error}</Banner>}
-        {result.data && <BookingReceipt key={result.data.id} booking={result.data} />}
+    <div className="status-page" ref={root}>
+      <div className="wrap status-wrap">
+        <nav className="status-topline status-entrance" aria-label="Jejak navigasi">
+          <Link href="/">Beranda</Link><span aria-hidden="true">/</span><strong aria-current="page">Cek status</strong>
+          <span className="status-topline-end">LAB SISFOR · UISI</span>
+        </nav>
+        <div className="status-layout">
+          <section className="status-main" aria-labelledby="status-heading">
+            <header className="status-intro status-entrance">
+              <h1 id="status-heading">Cek status<span> pengajuan.</span></h1>
+              <p>Cek status peminjaman Laboratorium Sistem Informasi UISI dengan memasukkan ID pada bukti pengajuan.</p>
+            </header>
+            <StatusForm
+              input={input}
+              loading={result.loading}
+              onChange={setInput}
+              onFocus={animateSearchIcon}
+              onSubmit={submit}
+            />
+            <StatusResult {...result} resultRef={resultRef} />
+          </section>
+          <StatusAside />
+        </div>
+        <StatusGuide />
       </div>
     </div>
   )
