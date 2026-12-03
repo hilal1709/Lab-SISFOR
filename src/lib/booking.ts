@@ -23,8 +23,10 @@ export type Receipt = {
   timeSlot: string
   timeSlots: string[]
   status: BookingStatus
+  whatsappNumber?: string | null
 }
 export type AdminBooking = Receipt & {
+  createdAt: string
   fullName: string
   studentId: string
   borrowerType: BorrowerType

@@ -41,6 +41,11 @@ model User {
   updatedAt DateTime   @updatedAt
 }
 
+model NotificationSettings {
+  id             String @id @default("default")
+  whatsappNumber String @default("")
+}
+
 model LabGallery {
   id          String   @id @default(cuid())
   title       String

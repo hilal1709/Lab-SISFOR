@@ -14,7 +14,7 @@ const links = [
 
 export function Header() {
   const path = usePathname()
-  const prefetch = path === '/admin/login' ? false : undefined
+  const prefetch = path === '/admin' || path === '/admin/login' ? false : undefined
   return (
     <header className="masthead">
       <div className="mast-inner">
@@ -51,7 +51,8 @@ export function Header() {
   )
 }
 export function Footer() {
-  const prefetch = usePathname() === '/admin/login' ? false : undefined
+  const path = usePathname()
+  const prefetch = path === '/admin' || path === '/admin/login' ? false : undefined
   return (
     <footer className="foot">
       <div className="wrap">

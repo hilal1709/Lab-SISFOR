@@ -20,9 +20,11 @@ export async function pulse(element: HTMLElement | null) {
 export function BookingReceipt({
   booking,
   submitted = false,
+  borrowerName,
 }: {
   booking: Receipt
   submitted?: boolean
+  borrowerName?: string
 }) {
   const [copied, setCopied] = useState(false)
   const copyRef = useRef<HTMLButtonElement>(null)
@@ -72,7 +74,13 @@ export function BookingReceipt({
             Cek status <Icon name="arrow" />
           </Link>
         )}
+        {submitted && booking.whatsappNumber && (
+          <a className="btn btn-paper" href={'https://wa.me/' + booking.whatsappNumber + '?text=' + encodeURIComponent(`Halo, saya ${borrowerName || 'peminjam'} telah mengajukan peminjaman lab.\nID: ${booking.id}\nTanggal: ${dateLabel(booking.date)}\nSesi: ${booking.timeSlots.map(getLabTimeSlotLabel).join(', ')} WIB`)} target="_blank" rel="noopener noreferrer">
+            Kirim pesan WhatsApp <Icon name="arrow" />
+          </a>
+        )}
       </div>
+      {submitted && booking.whatsappNumber && <p>Tekan tombol WhatsApp, lalu kirim pesan untuk memberi tahu pengelola.</p>}
     </article>
   )
 }

@@ -38,6 +38,7 @@ export function BookingForm({
   const [times, setTimes] = useState(initialTime ? [initialTime] : [])
   const [borrowerType, setBorrowerType] = useState<BorrowerType | ''>('')
   const [booking, setBooking] = useState<Receipt>()
+  const [borrowerName, setBorrowerName] = useState('')
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState('')
   const [loadVerification, setLoadVerification] = useState(false)
@@ -108,6 +109,7 @@ export function BookingForm({
     setError('')
     try {
       const receipt = await requestJson<Receipt>('/api/bookings', { method: 'POST', body: data })
+      setBorrowerName(String(data.get('fullName') || ''))
       setBooking(receipt)
       toast.success('Pengajuan terkirim', { className: 'booking-toast' })
       window.scrollTo({ top: 0, behavior: 'instant' })
@@ -136,7 +138,7 @@ export function BookingForm({
       </div>
       {booking ? (
         <>
-          <BookingReceipt booking={booking} submitted />
+          <BookingReceipt booking={booking} submitted borrowerName={borrowerName} />
           <Link className="text-action after-link" href="/schedule">
             Pilih sesi lain <Icon name="arrow" />
           </Link>

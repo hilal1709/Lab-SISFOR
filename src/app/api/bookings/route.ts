@@ -8,6 +8,7 @@ import { bookingDay, bookingTransaction, findBookingConflict } from '@/lib/booki
 import { parseLabTimeSlots } from '@/lib/lab-time-slots'
 import { validDate } from '@/lib/lab-date'
 import { prisma } from '@/lib/prisma'
+import { sendOpenWANotification } from '@/lib/openwa'
 
 export const dynamic = 'force-dynamic'
 
@@ -181,7 +182,21 @@ export async function POST(request: NextRequest) {
         select: receiptFields,
       })
     })
-    if (result) return NextResponse.json(result, { status: 201 })
+    if (result) {
+      const settings = await prisma.notificationSettings.findUnique({ where: { id: 'default' } }).catch(() => null)
+      const { OPENWA_URL, OPENWA_API_KEY, OPENWA_SESSION_ID } = process.env
+      if (settings?.whatsappNumber && OPENWA_URL && OPENWA_API_KEY && OPENWA_SESSION_ID) {
+        try {
+          await sendOpenWANotification(
+            { url: OPENWA_URL, apiKey: OPENWA_API_KEY, sessionId: OPENWA_SESSION_ID },
+            settings.whatsappNumber, { id: result.id, name: fullName, date: day, timeSlots },
+          )
+        } catch (error) {
+          console.error('Notifikasi OpenWA gagal:', error)
+        }
+      }
+      return NextResponse.json({ ...result, whatsappNumber: settings?.whatsappNumber || null }, { status: 201 })
+    }
   } catch {
     return NextResponse.json(
       { error: 'Pengajuan belum tersimpan. Periksa koneksi lalu coba lagi.' },

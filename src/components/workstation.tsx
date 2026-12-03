@@ -1,7 +1,7 @@
 'use client'
 import { useEffect, useRef, useState } from 'react'
 
-export function Workstation({ variant = 'workstation' }: { variant?: 'workstation' | 'schedule' | 'booking-form' | 'booking-ticket' | 'status-search' | 'status-progress' | 'login-access' | 'login-key' }) {
+export function Workstation({ variant = 'workstation' }: { variant?: 'workstation' | 'schedule' | 'booking-form' | 'booking-ticket' | 'status-search' | 'status-progress' | 'login-access' | 'login-key' | 'admin-desk-art' | 'admin-queue-art' | 'admin-gallery-art' }) {
   const holder = useRef<HTMLDivElement>(null)
   const [ready, setReady] = useState(false)
 
@@ -58,7 +58,7 @@ export function Workstation({ variant = 'workstation' }: { variant?: 'workstatio
       loadTimer = setTimeout(() => {
         loadTimer = undefined
         void load()
-      }, variant === 'login-key' ? 3300 : variant === 'workstation' || variant.startsWith('booking-') || variant.startsWith('status-') || variant === 'login-access' ? 2500 : 0)
+      }, variant === 'login-key' ? 3300 : variant === 'workstation' || variant.startsWith('booking-') || variant.startsWith('status-') || variant.startsWith('admin-') || variant === 'login-access' ? 2500 : 0)
     }
 
     function changeMotion() {
@@ -88,7 +88,7 @@ export function Workstation({ variant = 'workstation' }: { variant?: 'workstatio
       <div
         className={`workstation workstation-${variant}${ready ? ' is-ready' : ''}`}
         role="img"
-        aria-label={variant === 'login-access' ? 'Ilustrasi kartu akses admin' : variant === 'login-key' ? 'Ilustrasi kunci akses' : variant === 'status-search' ? 'Ilustrasi pencarian ID peminjaman' : variant === 'status-progress' ? 'Ilustrasi status pengajuan' : variant === 'booking-form' ? 'Ilustrasi formulir peminjaman' : variant === 'booking-ticket' ? 'Ilustrasi tiket sesi' : variant === 'schedule' ? 'Ilustrasi jadwal peminjaman laboratorium' : 'Ilustrasi komputer lab dan lembar jadwal'}
+        aria-label={variant === 'admin-desk-art' ? 'Ilustrasi meja pengelolaan berkas' : variant === 'admin-queue-art' ? 'Ilustrasi baki antrean pengajuan' : variant === 'admin-gallery-art' ? 'Ilustrasi susunan foto galeri' : variant === 'login-access' ? 'Ilustrasi kartu akses admin' : variant === 'login-key' ? 'Ilustrasi kunci akses' : variant === 'status-search' ? 'Ilustrasi pencarian ID peminjaman' : variant === 'status-progress' ? 'Ilustrasi status pengajuan' : variant === 'booking-form' ? 'Ilustrasi formulir peminjaman' : variant === 'booking-ticket' ? 'Ilustrasi tiket sesi' : variant === 'schedule' ? 'Ilustrasi jadwal peminjaman laboratorium' : 'Ilustrasi komputer lab dan lembar jadwal'}
       >
         <div aria-hidden="true" ref={holder} />
       </div>
