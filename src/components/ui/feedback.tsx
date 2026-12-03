@@ -1,40 +1,11 @@
 'use client'
 import * as Dialog from '@radix-ui/react-dialog'
 import { useRef, type ReactNode } from 'react'
-import { Toaster } from 'sonner'
 import { statusText, type BookingStatus } from '@/lib/booking'
-import { Button } from './button'
 import { Icon } from './icon'
 
-export function ToastHost() {
-  return (
-    <Toaster
-      position="top-right"
-      toastOptions={{ className: 'lab-toast', duration: 3600 }}
-      icons={{
-        success: <Icon name="check" size={18} />,
-        error: <Icon name="close" size={18} />,
-        warning: <Icon name="notice" size={18} />,
-        info: <Icon name="notice" size={18} />,
-        loading: <Icon name="refresh" size={18} />,
-        close: <Icon name="close" size={18} />,
-      }}
-    />
-  )
-}
-export function Banner({ children, retry }: { children: ReactNode; retry?: () => void }) {
-  return (
-    <div className="banner" role="alert">
-      <Icon name="notice" />
-      <span>{children}</span>
-      {retry && (
-        <Button variant="outline" size="sm" onClick={retry}>
-          Coba lagi
-        </Button>
-      )}
-    </div>
-  )
-}
+export { ToastHost } from './toast-host'
+export { Banner } from './banner'
 export function Badge({ status }: { status: BookingStatus }) {
   return (
     <span className={'badge ' + status}>

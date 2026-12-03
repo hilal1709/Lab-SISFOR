@@ -6,7 +6,7 @@ import '@fontsource/dm-sans/latin-700.css'
 import '../globals.css'
 import type { Metadata } from 'next'
 import { Header, Footer } from '@/components/site-shell'
-import { ToastHost } from '@/components/ui/feedback'
+import { ToastHost } from '@/components/ui/toast-host'
 
 export const metadata: Metadata = {
   title: 'Lab SISFOR · Peminjaman Laboratorium UISI',

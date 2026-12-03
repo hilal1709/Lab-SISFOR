@@ -14,10 +14,11 @@ const links = [
 
 export function Header() {
   const path = usePathname()
+  const prefetch = path === '/admin/login' ? false : undefined
   return (
     <header className="masthead">
       <div className="mast-inner">
-        <Link href="/" className="brand" aria-label="Lab SISFOR UISI, beranda">
+        <Link href="/" prefetch={prefetch} className="brand" aria-label="Lab SISFOR UISI, beranda">
           <Image src="/Sitem Informasi (2) (2).png" width={40} height={40} alt="" priority />
           <span>
             Lab SISFOR<small>Sistem Informasi UISI</small>
@@ -25,7 +26,7 @@ export function Header() {
         </Link>
         <nav aria-label="Navigasi utama">
           {links.map(([url, label]) => (
-            <Link key={url} href={url} aria-current={path === url ? 'page' : undefined}>
+            <Link key={url} href={url} prefetch={prefetch} aria-current={path === url ? 'page' : undefined}>
               {label}
             </Link>
           ))}
@@ -40,7 +41,7 @@ export function Header() {
             Keluar
           </Button>
         ) : (
-          <Link className="btn btn-paper btn-sm" href="/admin/login">
+          <Link className="btn btn-paper btn-sm" href="/admin/login" prefetch={prefetch}>
             <Icon name="lock" size={18} />
             Admin
           </Link>
@@ -50,12 +51,13 @@ export function Header() {
   )
 }
 export function Footer() {
+  const prefetch = usePathname() === '/admin/login' ? false : undefined
   return (
     <footer className="foot">
       <div className="wrap">
         <strong>Lab SISFOR</strong>
         <span>Program Studi Sistem Informasi · Universitas Internasional Semen Indonesia</span>
-        <Link href="/status">
+        <Link href="/status" prefetch={prefetch}>
           Cek status <Icon name="arrow" size={17} />
         </Link>
       </div>
