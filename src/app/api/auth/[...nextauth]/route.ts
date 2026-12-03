@@ -1,6 +1,7 @@
 import NextAuth from 'next-auth'
 import { getToken } from 'next-auth/jwt'
 import { createHash, timingSafeEqual } from 'node:crypto'
+import { Prisma } from '@prisma/client'
 import { NextRequest } from 'next/server'
 import { authConfigured, authOptions } from '@/lib/auth'
 import { rateLimit } from '@/lib/rate-limit'
@@ -54,7 +55,14 @@ export async function POST(request: NextRequest, context: Context) {
   } catch (error) {
     const invalid = bodyErrorResponse(error)
     if (invalid) return loginError(request, invalid.status)
-    console.error('Permintaan login gagal diproses.')
+    if (error instanceof Prisma.PrismaClientKnownRequestError) {
+      const sqlState = typeof error.meta?.code === 'string' && /^[0-9A-Z]{5}$/.test(error.meta.code) ? error.meta.code : 'unknown'
+      console.error(`Permintaan autentikasi gagal: Prisma ${error.code}, SQLSTATE ${sqlState}.`)
+    } else if (error instanceof Prisma.PrismaClientInitializationError) {
+      console.error('Permintaan autentikasi gagal: koneksi database tidak tersedia.')
+    } else {
+      console.error('Permintaan autentikasi gagal: kesalahan internal.')
+    }
     return loginError(request, 503)
   }
 }
