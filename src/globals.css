@@ -704,6 +704,9 @@ textarea::placeholder {
 .receipt {
   max-width: 740px;
 }
+.receipt .actions + p {
+  margin-top: 16px;
+}
 .receipt-title {
   display: flex;
   flex-wrap: wrap;
