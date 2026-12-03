@@ -3,7 +3,7 @@ import { getToken } from 'next-auth/jwt'
 import { createHash, timingSafeEqual } from 'node:crypto'
 import { Prisma } from '@prisma/client'
 import { NextRequest } from 'next/server'
-import { authConfigured, authOptions } from '@/lib/auth'
+import { authConfigured, authOptions, sessionCookieName } from '@/lib/auth'
 import { rateLimit } from '@/lib/rate-limit'
 import { bodyErrorResponse, boundedRequest, JSON_LIMIT, requestMediaType } from '@/lib/request-body'
 import { requestOrigin } from '@/lib/request-origin'
@@ -42,7 +42,7 @@ export async function POST(request: NextRequest, context: Context) {
       if (!csrf || typeof body.csrfToken !== 'string' || body.csrfToken !== csrf || !signature
         || !/^[a-f0-9]{64}$/.test(signature) || !timingSafeEqual(Buffer.from(signature, 'hex'), Buffer.from(expected, 'hex')))
         return Response.json({ error: 'Permintaan keluar tidak valid.' }, { status: 403 })
-      const token = await getToken({ req: request, secret: authOptions.secret, secureCookie: process.env.NODE_ENV === 'production' })
+      const token = await getToken({ req: request, secret: authOptions.secret, cookieName: sessionCookieName })
       if (typeof token?.sessionId === 'string') {
         const sessionId = token.sessionId
         await prisma.$transaction(async (tx) => {

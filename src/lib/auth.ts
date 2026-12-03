@@ -1,4 +1,4 @@
-import { createHash, randomUUID, timingSafeEqual } from 'node:crypto'
+import { createHash, randomBytes, timingSafeEqual } from 'node:crypto'
 import { getServerSession, type NextAuthOptions, type Session } from 'next-auth'
 import Credentials from 'next-auth/providers/credentials'
 import { audit, auditActor } from './audit'
@@ -8,6 +8,8 @@ import { decryptOtp, otpStep, verifyPassword } from './admin-credentials'
 
 const ADMIN_ACTOR = 'sisfor-admin'
 const SESSION_MAX_AGE = 8 * 60 * 60
+const SESSION_IDLE_MINUTES = 30
+export const sessionCookieName = process.env.NODE_ENV === 'production' ? '__Host-next-auth.session-token' : 'next-auth.session-token'
 
 function matches(input: string | undefined, configured: string | undefined, limit: number) {
   if (typeof input !== 'string' || !input.trim() || input.length > limit || !configured?.trim()) return false
@@ -29,6 +31,7 @@ function bootstrapVersion() {
 export const authOptions: NextAuthOptions = {
   secret: process.env.AUTH_SECRET || process.env.NEXTAUTH_SECRET,
   useSecureCookies: process.env.NODE_ENV === 'production' ? true : undefined,
+  cookies: { sessionToken: { name: sessionCookieName, options: { httpOnly: true, sameSite: 'lax', path: '/', secure: process.env.NODE_ENV === 'production' } } },
   session: { strategy: 'jwt', maxAge: SESSION_MAX_AGE },
   pages: { signIn: '/admin/login' },
   callbacks: {
@@ -39,7 +42,7 @@ export const authOptions: NextAuthOptions = {
         token.authVersion = user.name
         const expiresAt = Date.now() + SESSION_MAX_AGE * 1000
         token.authExpiresAt = expiresAt
-        token.sessionId = randomUUID()
+        token.sessionId = randomBytes(32).toString('hex')
         await prisma.$executeRaw`DELETE FROM "AdminSession" WHERE "expiresAt" < NOW()`
         await prisma.$executeRaw`INSERT INTO "AdminSession" ("id", "expiresAt") VALUES (${token.sessionId}, ${new Date(expiresAt)})`
       }
@@ -109,11 +112,16 @@ async function isAdmin(session: Session | null) {
   const user = session?.user
   if (!user?.id || user.role !== 'admin' || !user.mfa || !user.authVersion
     || !user.authExpiresAt || Date.now() >= user.authExpiresAt || !user.sessionId) return false
-  const active = await prisma.$queryRaw<{ id: string }[]>`SELECT "id" FROM "AdminSession" WHERE "id" = ${user.sessionId} AND "expiresAt" > NOW()`
-  if (active.length !== 1) return false
-  if (user.id === ADMIN_ACTOR) return user.authVersion === bootstrapVersion()
-  const account = await prisma.adminAccount.findUnique({ where: { id: user.id }, select: { version: true } })
-  return account !== null && user.authVersion === String(account.version)
+  if (user.id === ADMIN_ACTOR) {
+    if (user.authVersion !== bootstrapVersion()) return false
+  } else {
+    const account = await prisma.adminAccount.findUnique({ where: { id: user.id }, select: { version: true } })
+    if (!account || user.authVersion !== String(account.version)) return false
+  }
+  const active = await prisma.$executeRaw`UPDATE "AdminSession" SET "lastActiveAt" = NOW()
+    WHERE "id" = ${user.sessionId} AND "expiresAt" > NOW()
+    AND "lastActiveAt" > NOW() - (${SESSION_IDLE_MINUTES} * INTERVAL '1 minute')`
+  return active === 1
 }
 
 export async function adminSession() {

@@ -75,6 +75,8 @@ Pembuatan dan reset akun memeriksa password ke layanan Pwned Passwords melalui l
 
 Jalankan migrasi dengan role pengelola skema, lalu jalankan kembali `prisma/runtime-grants.sql` sebagai pengelola skema agar role aplikasi dapat mengakses tabel akun baru. Atur `ADMIN_TOTP_SECRET` di setiap environment sebelum merilis versi ini. Setelah rilis, semua sesi lama harus masuk ulang dengan kode authenticator. Jika konfigurasi atau migrasi belum lengkap, login tidak akan berfungsi.
 
+Sesi admin berakhir setelah 30 menit tanpa aktivitas pada halaman atau API admin, atau setelah maksimal 8 jam sejak login. Saat memperbarui versi yang menambahkan timeout ini, jalankan migrasi dan `prisma/runtime-grants.sql` sebelum menjalankan aplikasi baru; role runtime memerlukan hak UPDATE pada `AdminSession`. Perubahan nama cookie sesi di production mengharuskan admin masuk kembali.
+
 Di halaman admin, bagian **Akun admin** membuat akun terpisah dengan kata sandi dan kunci authenticator sendiri. Berikan kata sandi dan kunci penyiapan kepada pemilik akun melalui saluran aman yang berbeda. Kunci hanya ditampilkan sekali. Admin lain dapat memulihkan akun dengan mengganti kata sandi dan kunci authenticator; tindakan ini mengakhiri sesi akun tersebut. Hapus akun ketika akses tidak lagi diperlukan. Akun awal dari `ADMIN_ID` tidak dikelola melalui halaman ini: pulihkan aksesnya dengan membuat `ADMIN_KEY_HASH` baru dan/atau mengganti `ADMIN_TOTP_SECRET` di environment server dan melakukan deploy ulang.
 
 `AUTH_SECRET` juga digunakan untuk mengenkripsi kunci authenticator akun baru. Menggantinya tanpa prosedur migrasi kunci akan membuat kunci lama tidak dapat dibaca; setelah penggantian, akun baru harus dipulihkan oleh admin awal. Simpan cadangan `AUTH_SECRET` dan kunci admin awal dengan aman.
@@ -270,6 +272,14 @@ npx prisma migrate dev --name fix_migration_name
 - Enable Next.js Image Optimization
 
 ## Security Considerations
+
+Header keamanan aplikasi menolak penyematan halaman dalam iframe, membatasi objek aktif dan target formulir, serta mengaktifkan HSTS untuk host produksi. Pastikan seluruh host produksi menggunakan HTTPS sebelum deployment; HSTS tidak memaksa HTTPS pada kunjungan pertama dan tidak mencakup subdomain. Konfigurasikan pengalihan HTTP ke HTTPS dan sertifikat TLS yang valid di penyedia hosting, serta gunakan koneksi terenkripsi untuk database dan gateway eksternal.
+
+CSP skrip menggunakan nonce baru untuk setiap permintaan dan `strict-dynamic`; skrip inline tanpa nonce dan atribut event inline diblokir. Halaman dirender dinamis agar nonce sesuai dan tidak boleh disimpan sebagai HTML bersama oleh CDN. Turnstile dimuat sebagai skrip tepercaya. Mode pengembangan mengizinkan `unsafe-eval` untuk Next.js; produksi tidak. CSP mengurangi dampak XSS tetapi tetap memerlukan validasi input dan penanganan output yang aman.
+
+Rate limit aplikasi dan Turnstile membantu membatasi penyalahgunaan, tetapi tidak menggantikan perlindungan DDoS dan bot di jaringan. Aktifkan perlindungan DDoS/WAF penyedia hosting, batasi trafik otomatis terutama pada login dan API, dan pantau lonjakan serta penolakan. Pastikan informasi IP yang dipakai rate limit berasal dari proxy tepercaya; di luar Vercel aplikasi memakai satu bucket bersama per kelompok rute.
+
+Gunakan hanya domain resmi untuk login admin, lindungi akses DNS dan akun hosting dengan MFA, dan verifikasi alamat situs sebelum memasukkan kata sandi atau kode autentikator. Kode TOTP tetap dapat dicuri melalui phishing; untuk ketahanan yang lebih kuat diperlukan autentikasi tahan phishing seperti passkey. Setelah deployment, periksa header keamanan dan uji login, Turnstile, pengajuan, logout, serta timeout sesi pada Preview sebelum produksi.
 
 Untuk mengurangi pemesanan otomatis, buat widget [Cloudflare Turnstile](https://developers.cloudflare.com/turnstile/get-started/), batasi hostname di dashboard, lalu atur `NEXT_PUBLIC_TURNSTILE_SITE_KEY` dan `TURNSTILE_SECRET_KEY` di environment deployment. Deploy ulang setelah mengubah keduanya karena site key disertakan saat build. Di produksi, pengajuan memerlukan kedua kunci. Pengembangan lokal dapat memakai kedua kunci kosong. API memverifikasi hostname dan action Turnstile dan mengembalikan `429` dengan `Retry-After` ketika batas permintaan tercapai.
 

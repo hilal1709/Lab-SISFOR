@@ -59,6 +59,7 @@ model AdminOtpUse {
 model AdminSession {
   id        String   @id
   expiresAt DateTime
+  lastActiveAt DateTime @default(now())
 
   @@index([expiresAt])
 }

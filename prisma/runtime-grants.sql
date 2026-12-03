@@ -12,7 +12,7 @@ GRANT INSERT ON "AuditEvent" TO sisfor_runtime;
 REVOKE ALL ON "AdminAccount", "AdminOtpUse", "AdminSession" FROM sisfor_runtime;
 GRANT SELECT, INSERT, UPDATE, DELETE ON "AdminAccount" TO sisfor_runtime;
 GRANT SELECT, INSERT, UPDATE ON "AdminOtpUse" TO sisfor_runtime;
-GRANT SELECT, INSERT, DELETE ON "AdminSession" TO sisfor_runtime;
+GRANT SELECT, INSERT, UPDATE, DELETE ON "AdminSession" TO sisfor_runtime;
 
 DO $$
 BEGIN

@@ -159,7 +159,7 @@ export function BookingForm({
               {verificationAvailable && turnstileSiteKey && (
                 <>
                   <div ref={turnstileElement} className="booking-verification" />
-                  {loadVerification && <Script src="https://challenges.cloudflare.com/turnstile/v0/api.js?render=explicit" onReady={() => {
+                  {loadVerification && <Script nonce={document.querySelector<HTMLScriptElement>('script[nonce]')?.nonce} src="https://challenges.cloudflare.com/turnstile/v0/api.js?render=explicit" onReady={() => {
                     const turnstile = (window as TurnstileWindow).turnstile
                     if (turnstile && turnstileElement.current && !turnstileWidget.current)
                       turnstileWidget.current = turnstile.render(turnstileElement.current, { sitekey: turnstileSiteKey, action: 'booking', size: 'compact' })
