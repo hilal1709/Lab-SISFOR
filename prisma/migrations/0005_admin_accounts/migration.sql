@@ -1,0 +1,13 @@
+CREATE TABLE "AdminAccount" (
+  "id" TEXT NOT NULL PRIMARY KEY,
+  "username" TEXT NOT NULL UNIQUE,
+  "passwordHash" TEXT NOT NULL,
+  "otpSecret" TEXT NOT NULL,
+  "otpLastStep" INTEGER NOT NULL DEFAULT -1,
+  "version" INTEGER NOT NULL DEFAULT 0,
+  "createdAt" TIMESTAMP(3) NOT NULL DEFAULT CURRENT_TIMESTAMP
+);
+CREATE TABLE "AdminOtpUse" (
+  "id" TEXT NOT NULL PRIMARY KEY,
+  "lastStep" INTEGER NOT NULL
+);

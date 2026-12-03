@@ -9,6 +9,9 @@ GRANT SELECT, INSERT, UPDATE, DELETE ON "Booking", "RateLimitBucket" TO sisfor_r
 GRANT SELECT, INSERT, DELETE ON "LabGallery", "GalleryUpload" TO sisfor_runtime;
 GRANT SELECT, INSERT, UPDATE ON "NotificationSettings" TO sisfor_runtime;
 GRANT INSERT ON "AuditEvent" TO sisfor_runtime;
+REVOKE ALL ON "AdminAccount", "AdminOtpUse" FROM sisfor_runtime;
+GRANT SELECT, INSERT, UPDATE, DELETE ON "AdminAccount" TO sisfor_runtime;
+GRANT SELECT, INSERT, UPDATE ON "AdminOtpUse" TO sisfor_runtime;
 
 DO $$
 BEGIN

@@ -38,13 +38,14 @@ export function LoginForm() {
       const result = await signIn('credentials', {
         id: fields.get('id'),
         key: fields.get('key'),
+        otp: fields.get('otp'),
         redirect: false,
         callbackUrl: '/admin',
       })
       if (result?.status === 429) throw new Error('Terlalu banyak percobaan masuk. Coba lagi nanti.')
       if (result?.status === 503 || result?.error === 'AuthUnavailable')
         throw new Error('Login admin sementara tidak tersedia.')
-      if (!result?.ok || result.error) throw new Error('ID admin atau kata sandi salah. Periksa kembali.')
+      if (!result?.ok || result.error) throw new Error('ID, kata sandi, atau kode authenticator salah atau sudah digunakan.')
       window.location.assign('/admin')
     } catch (err) {
       setError((err as Error).message)
@@ -75,6 +76,9 @@ export function LoginForm() {
               </button>
             </span>
           </div>
+          <label htmlFor="admin-otp">Kode authenticator
+            <Input id="admin-otp" name="otp" inputMode="numeric" pattern="[0-9]{6}" maxLength={6} placeholder="6 digit kode" required autoComplete="one-time-code" />
+          </label>
         </div>
         {error && <div ref={errorRef}><Banner>{error}</Banner></div>}
         <Button type="submit" disabled={busy} className="login-submit">

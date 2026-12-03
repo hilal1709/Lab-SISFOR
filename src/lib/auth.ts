@@ -4,6 +4,7 @@ import Credentials from 'next-auth/providers/credentials'
 import { audit, auditActor } from './audit'
 import { prisma } from './prisma'
 import { rateLimit } from './rate-limit'
+import { decryptOtp, otpStep, verifyPassword } from './admin-credentials'
 
 const ADMIN_ACTOR = 'sisfor-admin'
 
@@ -15,8 +16,13 @@ function matches(input: string | undefined, configured: string | undefined, limi
 
 export function authConfigured() {
   const secret = authOptions.secret?.trim()
-  return Boolean(secret && (process.env.NODE_ENV !== 'production' || Buffer.byteLength(secret) >= 32)
-    && process.env.ADMIN_ID?.trim() && process.env.ADMIN_KEY?.trim())
+  return Boolean(secret && Buffer.byteLength(secret) >= 32
+    && process.env.ADMIN_ID?.trim() && process.env.ADMIN_KEY?.trim()
+    && /^[A-Z2-7]{32}$/.test(process.env.ADMIN_TOTP_SECRET ?? ''))
+}
+
+function bootstrapVersion() {
+  return createHash('sha256').update(process.env.ADMIN_TOTP_SECRET ?? '').update('\0').update(process.env.ADMIN_ID ?? '').update('\0').update(process.env.ADMIN_KEY ?? '').digest('hex')
 }
 
 export const authOptions: NextAuthOptions = {
@@ -26,11 +32,16 @@ export const authOptions: NextAuthOptions = {
   pages: { signIn: '/admin/login' },
   callbacks: {
     jwt({ token, user }) {
-      if (user?.id === ADMIN_ACTOR) token.role = 'admin'
+      if (user) {
+        token.role = 'admin'
+        token.mfa = true
+        token.authVersion = user.name
+      }
       return token
     },
     session({ session, token }) {
-      session.user = { ...session.user, id: token.sub, role: token.role === 'admin' ? 'admin' : undefined }
+      session.user = { ...session.user, id: token.sub, role: token.role === 'admin' ? 'admin' : undefined,
+        mfa: token.mfa === true, authVersion: typeof token.authVersion === 'string' ? token.authVersion : undefined }
       return session
     },
   },
@@ -39,35 +50,65 @@ export const authOptions: NextAuthOptions = {
       credentials: {
         id: { label: 'ID admin', type: 'text' },
         key: { label: 'Kata sandi', type: 'password' },
+        otp: { label: 'Kode authenticator', type: 'text' },
       },
       async authorize(credentials) {
-        const idMatches = matches(credentials?.id, process.env.ADMIN_ID, 128)
-        const keyMatches = matches(credentials?.key, process.env.ADMIN_KEY, 256)
-        const authorized = idMatches && keyMatches
+        const id = credentials?.id?.trim() ?? ''
+        const password = credentials?.key ?? ''
+        const token = credentials?.otp ?? ''
+        const isBootstrap = matches(id, process.env.ADMIN_ID, 128)
+        let actor = ''
+        let version = ''
         try {
+          if (isBootstrap && matches(password, process.env.ADMIN_KEY, 256)) {
+            const step = otpStep(process.env.ADMIN_TOTP_SECRET ?? '', token)
+            if (step !== null) {
+              const consumed = await prisma.$executeRaw`
+                INSERT INTO "AdminOtpUse" ("id", "lastStep") VALUES (${ADMIN_ACTOR}, ${step})
+                ON CONFLICT ("id") DO UPDATE SET "lastStep" = EXCLUDED."lastStep"
+                WHERE "AdminOtpUse"."lastStep" < EXCLUDED."lastStep"`
+              if (consumed === 1) { actor = ADMIN_ACTOR; version = bootstrapVersion() }
+            }
+          } else if (!isBootstrap && id.length <= 128 && password.length <= 256) {
+            const user = await prisma.adminAccount.findUnique({ where: { username: id.toLowerCase() } })
+            if (user && await verifyPassword(password, user.passwordHash)) {
+              const step = otpStep(decryptOtp(user.otpSecret), token)
+              if (step !== null) {
+                const consumed = await prisma.adminAccount.updateMany({
+                  where: { id: user.id, version: user.version, otpLastStep: { lt: step } },
+                  data: { otpLastStep: step },
+                })
+                if (consumed.count === 1) { actor = user.id; version = String(user.version) }
+              }
+            }
+          }
           await audit(prisma, {
-            ...auditActor(authorized ? ADMIN_ACTOR : 'public'),
+            ...auditActor(actor || 'public'),
             action: 'login',
-            outcome: authorized ? 'success' : 'denied',
+            outcome: actor ? 'success' : 'denied',
           })
         } catch {
           console.error('Audit login tidak tersedia.')
           throw new Error('AuthUnavailable')
         }
-        return authorized ? { id: ADMIN_ACTOR, name: 'Admin SISFOR' } : null
+        return actor ? { id: actor, name: version } : null
       },
     }),
   ],
 }
 
-function isAdmin(session: Session | null) {
-  return session?.user?.id === ADMIN_ACTOR && session.user.role === 'admin'
+async function isAdmin(session: Session | null) {
+  const user = session?.user
+  if (!user?.id || user.role !== 'admin' || !user.mfa || !user.authVersion) return false
+  if (user.id === ADMIN_ACTOR) return user.authVersion === bootstrapVersion()
+  const account = await prisma.adminAccount.findUnique({ where: { id: user.id }, select: { version: true } })
+  return account !== null && user.authVersion === String(account.version)
 }
 
 export async function adminSession() {
   if (!authConfigured()) return null
   const session = await getServerSession(authOptions)
-  return isAdmin(session) ? session : null
+  try { return await isAdmin(session) ? session : null } catch { return null }
 }
 
 export async function requireAdmin(request: Request) {
@@ -75,9 +116,10 @@ export async function requireAdmin(request: Request) {
   const session = await getServerSession(authOptions)
   if (!session)
     return Response.json({ error: 'Sesi admin berakhir. Silakan masuk kembali.' }, { status: 401 })
-  if (!isAdmin(session))
+  if (!(await isAdmin(session)))
     return Response.json({ error: 'Akses admin ditolak. Silakan masuk kembali.' }, { status: 403 })
 
-  const limited = await rateLimit(request, 'admin', ADMIN_ACTOR)
-  return limited ?? auditActor(ADMIN_ACTOR)
+  const actor = session.user!.id!
+  const limited = await rateLimit(request, 'admin', actor)
+  return limited ?? auditActor(actor)
 }

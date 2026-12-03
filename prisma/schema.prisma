@@ -41,6 +41,21 @@ model User {
   updatedAt DateTime   @updatedAt
 }
 
+model AdminAccount {
+  id           String @id @default(cuid())
+  username     String @unique
+  passwordHash String
+  otpSecret    String
+  otpLastStep  Int    @default(-1)
+  version      Int    @default(0)
+  createdAt    DateTime @default(now())
+}
+
+model AdminOtpUse {
+  id       String @id
+  lastStep Int
+}
+
 model NotificationSettings {
   id             String @id @default("default")
   whatsappNumber String @default("")

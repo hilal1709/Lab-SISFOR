@@ -10,6 +10,7 @@ import { AdminOverview } from './admin/admin-overview'
 import { AdminQueue } from './admin/admin-queue'
 import { AdminGallery } from './admin/admin-gallery'
 import { AdminDialog } from './admin/admin-dialog'
+import { AdminAccounts } from './admin/admin-accounts'
 import { useAdminMotion } from './admin/use-admin-motion'
 import type { Selection, StatusFilter } from './admin/types'
 
@@ -84,6 +85,7 @@ export function AdminDesk() {
       <AdminOverview bookings={bookings} statusFilter={statusFilter} onFilterChange={setStatusFilter} />
       <AdminQueue bookings={bookings} rows={rows} query={query} setQuery={setQuery} statusFilter={statusFilter} select={select} />
       <NotificationSettings />
+      <AdminAccounts />
       <AdminGallery gallery={gallery} select={select} />
       {hasOpenedModal && <AdminDialog selection={selection} select={select} busy={busy} error={error} update={update} modalTriggerRef={modalTriggerRef} />}
     </div>

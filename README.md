@@ -53,6 +53,7 @@ NEXTAUTH_URL="http://localhost:3000"
 AUTH_SECRET="<secret acak unik>"
 ADMIN_ID="<id admin>"
 ADMIN_KEY="<kata sandi admin>"
+ADMIN_TOTP_SECRET="<kunci authenticator admin awal>"
 ```
 
 ### 4. Initialize Database
@@ -63,6 +64,16 @@ Ekspor `DATABASE_URL` untuk role pengelola skema di terminal sebelum menjalankan
 npx prisma migrate deploy
 npx prisma generate
 ```
+
+### Login dua langkah dan akun admin
+
+Sebelum menjalankan versi ini, buat kunci authenticator admin awal di terminal lokal dengan `node -e "console.log(new (require('otpauth').Secret)({size:20}).base32)"`. Masukkan kunci tersebut ke aplikasi authenticator sebagai kunci penyiapan berbasis waktu (TOTP), dan simpan sebagai `ADMIN_TOTP_SECRET` pada environment server. Perlakukan kunci ini seperti kata sandi; jangan masukkan ke Git atau bagikan di chat. Gunakan `AUTH_SECRET` acak minimal 32 byte serta `ADMIN_KEY` yang panjang dan unik.
+
+Jalankan migrasi dengan role pengelola skema, lalu jalankan kembali `prisma/runtime-grants.sql` sebagai pengelola skema agar role aplikasi dapat mengakses tabel akun baru. Atur `ADMIN_TOTP_SECRET` di setiap environment sebelum merilis versi ini. Setelah rilis, semua sesi lama harus masuk ulang dengan kode authenticator. Jika konfigurasi atau migrasi belum lengkap, login tidak akan berfungsi.
+
+Di halaman admin, bagian **Akun admin** membuat akun terpisah dengan kata sandi dan kunci authenticator sendiri. Berikan kata sandi dan kunci penyiapan kepada pemilik akun melalui saluran aman yang berbeda. Kunci hanya ditampilkan sekali. Admin lain dapat memulihkan akun dengan mengganti kata sandi dan kunci authenticator; tindakan ini mengakhiri sesi akun tersebut. Hapus akun ketika akses tidak lagi diperlukan. Akun awal dari `ADMIN_ID` tidak dikelola melalui halaman ini: pulihkan aksesnya dengan mengganti `ADMIN_KEY` dan/atau `ADMIN_TOTP_SECRET` di environment server dan melakukan deploy ulang.
+
+`AUTH_SECRET` juga digunakan untuk mengenkripsi kunci authenticator akun baru. Menggantinya tanpa prosedur migrasi kunci akan membuat kunci lama tidak dapat dibaca; setelah penggantian, akun baru harus dipulihkan oleh admin awal. Simpan cadangan `AUTH_SECRET` dan kunci admin awal dengan aman.
 
 ### 5. Start Development Server
 
