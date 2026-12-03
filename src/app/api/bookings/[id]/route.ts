@@ -1,6 +1,8 @@
+import { monitorRoute } from '@/lib/monitoring'
 import { NextRequest, NextResponse } from 'next/server'
 import { z } from 'zod'
 import { audit } from '@/lib/audit'
+import { logError } from '@/lib/error-log'
 import { prisma } from '@/lib/prisma'
 import { parseLabTimeSlots } from '@/lib/lab-time-slots'
 import { requireAdmin } from '@/lib/auth'
@@ -24,7 +26,7 @@ function notFound() {
   return NextResponse.json({ error: 'ID peminjaman tidak ditemukan.' }, { status: 404 })
 }
 
-export async function GET(request: NextRequest, { params }: Context) {
+async function handleGET(request: NextRequest, { params }: Context) {
   try {
     const denied = await rateLimit(request, 'status')
     if (denied) return denied
@@ -37,12 +39,13 @@ export async function GET(request: NextRequest, { params }: Context) {
     return booking
       ? NextResponse.json(withBookingTimeSlots(booking))
       : notFound()
-  } catch {
+  } catch (error) {
+    logError('booking.status', error)
     return NextResponse.json({ error: 'Status belum bisa dimuat. Coba lagi.' }, { status: 503 })
   }
 }
 
-export async function PATCH(request: NextRequest, { params }: Context) {
+async function handlePATCH(request: NextRequest, { params }: Context) {
   try {
     const admin = await requireAdmin(request)
     if (admin instanceof Response) return admin
@@ -97,11 +100,12 @@ export async function PATCH(request: NextRequest, { params }: Context) {
   } catch (error) {
     const invalid = bodyErrorResponse(error)
     if (invalid) return invalid
+    logError('booking.update', error)
     return NextResponse.json({ error: 'Perubahan belum tersimpan. Coba lagi.' }, { status: 503 })
   }
 }
 
-export async function DELETE(request: NextRequest, { params }: Context) {
+async function handleDELETE(request: NextRequest, { params }: Context) {
   try {
     const admin = await requireAdmin(request)
     if (admin instanceof Response) return admin
@@ -113,10 +117,17 @@ export async function DELETE(request: NextRequest, { params }: Context) {
       return count > 0
     })
     return deleted ? NextResponse.json({ ok: true }) : notFound()
-  } catch {
+  } catch (error) {
+    logError('booking.delete', error)
     return NextResponse.json(
       { error: 'Pengajuan belum terhapus. Muat ulang daftar.' },
       { status: 503 },
     )
   }
 }
+
+export const GET = monitorRoute('bookings.[id].get', handleGET)
+
+export const PATCH = monitorRoute('bookings.[id].patch', handlePATCH)
+
+export const DELETE = monitorRoute('bookings.[id].delete', handleDELETE)

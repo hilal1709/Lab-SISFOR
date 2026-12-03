@@ -1,3 +1,5 @@
+import { monitorRoute } from '@/lib/monitoring'
+import { logError } from '@/lib/error-log'
 import { stat } from 'node:fs/promises'
 import { NextRequest, NextResponse } from 'next/server'
 import { z } from 'zod'
@@ -13,7 +15,7 @@ const galleryInput = z.strictObject({
   description: z.string().trim().max(1000).nullish(),
 })
 
-export async function GET(request: Request) {
+async function handleGET(request: Request) {
   try {
     const admin = await requireAdmin(request)
     if (admin instanceof Response) return admin
@@ -22,12 +24,13 @@ export async function GET(request: Request) {
       select: galleryFields,
     })
     return NextResponse.json(items)
-  } catch {
+  } catch (error) {
+    logError('gallery.admin.list', error)
     return NextResponse.json({ error: 'Gagal mengambil galeri' }, { status: 503 })
   }
 }
 
-export async function POST(request: NextRequest) {
+async function handlePOST(request: NextRequest) {
   try {
     const admin = await requireAdmin(request)
     if (admin instanceof Response) return admin
@@ -42,7 +45,7 @@ export async function POST(request: NextRequest) {
         where: { filename },
         select: { filename: true },
       }) : null
-      if (filename && !upload && !await stat(galleryDiskPath(filename)).then((file) => file.isFile(), () => false))
+      if (filename && !upload && !await stat(galleryDiskPath(filename)).then((file) => file.isFile(), (error: NodeJS.ErrnoException) => { if (error.code === 'ENOENT') return false; throw error }))
         return null
       const created = await tx.labGallery.create({
         data: { title, imageUrl, description: description || null, uploadFilename: upload?.filename },
@@ -55,6 +58,13 @@ export async function POST(request: NextRequest) {
     if (!item) return NextResponse.json({ error: 'File foto tidak ditemukan. Unggah fotonya kembali.' }, { status: 400 })
     return NextResponse.json(item, { status: 201 })
   } catch (error) {
-    return bodyErrorResponse(error) ?? NextResponse.json({ error: 'Gagal membuat item galeri' }, { status: 503 })
+    const invalid = bodyErrorResponse(error)
+    if (invalid) return invalid
+    logError('gallery.create', error)
+    return NextResponse.json({ error: 'Gagal membuat item galeri' }, { status: 503 })
   }
 }
+
+export const GET = monitorRoute('admin.gallery.get', handleGET)
+
+export const POST = monitorRoute('admin.gallery.post', handlePOST)

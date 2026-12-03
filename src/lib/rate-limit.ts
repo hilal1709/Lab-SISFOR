@@ -1,6 +1,7 @@
 import { createHmac } from 'node:crypto'
 import { isIP } from 'node:net'
 import { prisma } from './prisma'
+import { logError } from './error-log'
 
 const limits = {
   login: { hits: 5, seconds: 15 * 60 },
@@ -22,7 +23,7 @@ async function pruneBuckets() {
       WHERE "expiresAt" < (statement_timestamp() AT TIME ZONE 'UTC')
       ORDER BY "expiresAt" LIMIT 100 FOR UPDATE SKIP LOCKED
     )
-  `.catch(() => console.error('Pembersihan penghitung rate limit gagal.'))
+  `.catch((error: unknown) => logError('rate-limit.cleanup', error))
 }
 
 export async function rateLimit(request: Request, scope: keyof typeof limits, actor = '') {
@@ -61,8 +62,8 @@ export async function rateLimit(request: Request, scope: keyof typeof limits, ac
       status: 429,
       headers: { 'Retry-After': String(result.retryAfter) },
     })
-  } catch {
-    console.error('Rate limit sementara tidak tersedia.')
+  } catch (error) {
+    logError('rate-limit.check', error)
     return Response.json({ error: 'Layanan sementara tidak tersedia. Coba lagi sebentar.' }, { status: 503 })
   }
 }

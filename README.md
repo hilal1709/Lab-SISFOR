@@ -308,3 +308,11 @@ Untuk pertanyaan atau issues, hubungi tim development.
 ---
 
 **Made with 💚 by SISFOR Team**
+
+## Penanganan insiden dan pemantauan
+
+Log `operation_error` berisi nama operasi, jenis error terbatas, kode Prisma bila tersedia, dan hash ID resource. Log tidak berisi pesan exception, kredensial, isi permintaan, atau data pribadi. Audit aktivitas berbeda dari log kegagalan. Circuit breaker OpenWA menghentikan panggilan selama 30 detik setelah tiga kegagalan, lalu mencoba satu panggilan pemulihan. Status circuit bersifat per instance, bukan lintas server. Pengiriman WhatsApp tidak dicoba ulang secara otomatis karena hasil timeout bisa saja sudah terkirim; booking tetap disimpan.
+
+Jika `AXIOM_INGEST_TOKEN` diatur, aplikasi mengirim metrik status API dan hasil pengiriman OpenWA ke dataset Axiom `lab-sisfor-production`, tanpa isi permintaan, alamat IP, atau identitas pengguna. Pengiriman berlangsung setelah respons dan bersifat best-effort; kegagalan pengiriman tidak menghentikan aplikasi dan dapat membuat metrik tidak lengkap. Atur monitor Axiom untuk tingkat respons API 5xx sebesar 5% dalam jendela 5 menit, serta monitor terpisah untuk kegagalan OpenWA, karena booking dapat berhasil meskipun notifikasi gagal. Sesuaikan ambang dengan trafik aktual dan uji notifikasi. Token harus memiliki izin ingest ke dataset tersebut saja dan disimpan sebagai secret di Vercel; perubahan environment memerlukan deployment baru.
+
+Saat insiden: catat waktu dan dampak; periksa tingkat 5xx dan kelompok operasi di log; pastikan status database dan penyedia eksternal; gunakan hash resource hanya untuk korelasi dan jangan mencatat data pribadi; pulihkan layanan dan verifikasi alur booking serta notifikasi. Setelah pulih, buat postmortem tanpa menyalahkan individu: waktu dan durasi, dampak, kronologi, penyebab utama dan faktor penyumbang, tindakan pemulihan, serta tindak lanjut dengan penanggung jawab dan tenggat. Gunakan template `docs/postmortem-template.md`, simpan laporan di lokasi internal yang disepakati, dan tinjau tindak lanjut sampai selesai.

@@ -1,3 +1,4 @@
+import { logError } from '@/lib/error-log'
 import { readFile } from 'node:fs/promises'
 import { NextResponse } from 'next/server'
 import { galleryDiskPath, galleryFileType } from '@/lib/gallery'
@@ -25,6 +26,8 @@ export async function GET(_request: Request, { params }: { params: Promise<{ fil
       },
     })
   } catch (error) {
-    return new NextResponse(null, { status: (error as NodeJS.ErrnoException).code === 'ENOENT' ? 404 : 500 })
+    if ((error as NodeJS.ErrnoException).code === 'ENOENT') return new NextResponse(null, { status: 404 })
+    logError('gallery.file', error)
+    return new NextResponse(null, { status: 503 })
   }
 }

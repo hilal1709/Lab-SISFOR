@@ -44,7 +44,7 @@ export function Header() {
                 const csrfToken = await getCsrfToken()
                 if (!csrfToken) throw new Error('Missing CSRF token')
                 const response = await fetch('/api/auth/signout', {
-                  method: 'POST', headers: { 'Content-Type': 'application/x-www-form-urlencoded' },
+                  method: 'POST', headers: { 'Content-Type': 'application/x-www-form-urlencoded' }, signal: AbortSignal.timeout(30_000),
                   body: new URLSearchParams({ csrfToken, callbackUrl: '/admin/login', json: 'true' }),
                 })
                 if (!response.ok) throw new Error('Sign out failed')

@@ -1,6 +1,8 @@
+import { monitorRoute, recordMetric } from '@/lib/monitoring'
 import { randomUUID } from 'node:crypto'
 import { NextRequest, NextResponse } from 'next/server'
 import { audit, auditActor } from '@/lib/audit'
+import { logError } from '@/lib/error-log'
 import { requireAdmin } from '@/lib/auth'
 import {
   adminFields, BOOKING_ATTACHMENT_LIMIT, bookingVerificationAvailable, occupiedSlots, receiptFields, withBookingTimeSlots,
@@ -19,7 +21,7 @@ export const dynamic = 'force-dynamic'
 
 const MAX_REQUEST_BYTES = 2 * BOOKING_ATTACHMENT_LIMIT + 64 * 1024
 
-export async function GET(request: NextRequest) {
+async function handleGET(request: NextRequest) {
   try {
     const day = request.nextUrl.searchParams.get('date')
     if (day !== null) {
@@ -41,7 +43,8 @@ export async function GET(request: NextRequest) {
     const rows = await prisma.booking.findMany({ orderBy: { createdAt: 'desc' }, select: adminFields })
     await audit(prisma, { ...admin, action: 'booking.list' })
     return NextResponse.json(rows.map(withBookingTimeSlots))
-  } catch {
+  } catch (error) {
+    logError('booking.list', error)
     return NextResponse.json({ error: 'Data peminjaman belum bisa dimuat.' }, { status: 503 })
   }
 }
@@ -79,7 +82,7 @@ async function attachment(
   return { name: file.name, data: `data:${mime};base64,${bytes.toString('base64')}` }
 }
 
-export async function POST(request: NextRequest) {
+async function handlePOST(request: NextRequest) {
   try {
     const denied = await rateLimit(request, 'booking')
     if (denied) return denied
@@ -115,11 +118,13 @@ export async function POST(request: NextRequest) {
           signal: AbortSignal.timeout(5000),
           redirect: 'error',
         })
+        if (!response.ok) throw new Error('Verification service unavailable')
         const result: { success?: boolean; action?: string; hostname?: string } = await response.json()
-        if (!response.ok || result.success !== true || result.action !== 'booking' ||
+        if (result.success !== true || result.action !== 'booking' ||
           !origin || result.hostname !== new URL(origin).hostname)
           return NextResponse.json({ error: 'Verifikasi keamanan gagal. Silakan coba lagi.' }, { status: 403 })
-      } catch {
+      } catch (error) {
+        logError('booking.verification', error)
         return NextResponse.json({ error: 'Verifikasi keamanan sedang tidak tersedia.' }, { status: 503 })
       }
     }
@@ -153,7 +158,7 @@ export async function POST(request: NextRequest) {
       return booking
     })
     if (result) {
-      const settings = await prisma.notificationSettings.findUnique({ where: { id: 'default' } }).catch(() => null)
+      const settings = await prisma.notificationSettings.findUnique({ where: { id: 'default' } }).catch((error: unknown) => { logError('notification.settings', error, result.id); return null })
       const { OPENWA_URL, OPENWA_API_KEY, OPENWA_SESSION_ID } = process.env
       if (settings?.whatsappNumber && OPENWA_URL && OPENWA_API_KEY && OPENWA_SESSION_ID) {
         try {
@@ -161,8 +166,10 @@ export async function POST(request: NextRequest) {
             { url: OPENWA_URL, apiKey: OPENWA_API_KEY, sessionId: OPENWA_SESSION_ID },
             settings.whatsappNumber, { id: result.id, name: fullName, date: day, timeSlots },
           )
-        } catch {
-          console.error('Notifikasi OpenWA gagal.')
+          recordMetric('notification.openwa', 200)
+        } catch (error) {
+          logError('notification.openwa', error, result.id)
+          recordMetric('notification.openwa', 503)
         }
       }
       return NextResponse.json({ ...result, whatsappNumber: settings?.whatsappNumber || null }, { status: 201 })
@@ -170,8 +177,9 @@ export async function POST(request: NextRequest) {
   } catch (error) {
     const invalid = bodyErrorResponse(error)
     if (invalid) return invalid
+    logError('booking.create', error)
     return NextResponse.json(
-      { error: 'Pengajuan belum tersimpan. Periksa koneksi lalu coba lagi.' },
+      { error: 'Pengajuan belum dapat dipastikan. Periksa jadwal atau hubungi pengelola sebelum mencoba lagi.' },
       { status: 503 },
     )
   }
@@ -180,3 +188,7 @@ export async function POST(request: NextRequest) {
     { status: 409 },
   )
 }
+
+export const GET = monitorRoute('bookings.get', handleGET)
+
+export const POST = monitorRoute('bookings.post', handlePOST)

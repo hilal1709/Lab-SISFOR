@@ -1,5 +1,6 @@
 import path from 'node:path'
 import { prisma } from './prisma'
+import { logError } from './error-log'
 
 export const GALLERY_UPLOAD_LIMIT = 2 * 1024 * 1024
 export const galleryUploadPrefix = '/uploads/gallery/'
@@ -43,7 +44,7 @@ export async function pruneGalleryUploads() {
     if (candidates.length) await prisma.galleryUpload.deleteMany({
       where: { ...expired, filename: { in: candidates.map((item) => item.filename) } },
     })
-  } catch {
-    console.error('Pembersihan unggahan galeri gagal.')
+  } catch (error) {
+    logError('gallery.cleanup', error)
   }
 }

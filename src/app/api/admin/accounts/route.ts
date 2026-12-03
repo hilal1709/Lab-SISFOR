@@ -1,3 +1,5 @@
+import { monitorRoute } from '@/lib/monitoring'
+import { logError } from '@/lib/error-log'
 import { z } from 'zod'
 import { Prisma } from '@prisma/client'
 import { audit } from '@/lib/audit'
@@ -11,16 +13,16 @@ const input = z.strictObject({
   password: z.string().min(15).max(256),
 })
 
-export async function GET(request: Request) {
+async function handleGET(request: Request) {
   try {
     const actor = await requireAdmin(request)
     if (actor instanceof Response) return actor
     const accounts = await prisma.adminAccount.findMany({ select: { id: true, username: true, createdAt: true }, orderBy: { createdAt: 'asc' } })
     return Response.json(accounts, { headers: { 'Cache-Control': 'no-store' } })
-  } catch { return Response.json({ error: 'Akun belum bisa dimuat.' }, { status: 503 }) }
+  } catch (error) { logError('admin.accounts.list', error); return Response.json({ error: 'Akun belum bisa dimuat.' }, { status: 503 }) }
 }
 
-export async function POST(request: Request) {
+async function handlePOST(request: Request) {
   try {
     const actor = await requireAdmin(request)
     if (actor instanceof Response) return actor
@@ -38,6 +40,13 @@ export async function POST(request: Request) {
     return Response.json({ username: parsed.data.username, secret }, { status: 201, headers: { 'Cache-Control': 'no-store' } })
   } catch (error) {
     if (error instanceof Prisma.PrismaClientKnownRequestError && error.code === 'P2002') return Response.json({ error: 'ID sudah digunakan.' }, { status: 409 })
-    return bodyErrorResponse(error) ?? Response.json({ error: 'Akun belum bisa dibuat.' }, { status: 503 })
+    const invalid = bodyErrorResponse(error)
+    if (invalid) return invalid
+    logError('admin.accounts.create', error)
+    return Response.json({ error: 'Akun belum bisa dibuat.' }, { status: 503 })
   }
 }
+
+export const GET = monitorRoute('admin.accounts.get', handleGET)
+
+export const POST = monitorRoute('admin.accounts.post', handlePOST)

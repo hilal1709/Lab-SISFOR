@@ -2,6 +2,7 @@ import { createHash, randomBytes, timingSafeEqual } from 'node:crypto'
 import { getServerSession, type NextAuthOptions, type Session } from 'next-auth'
 import Credentials from 'next-auth/providers/credentials'
 import { audit, auditActor } from './audit'
+import { logError } from './error-log'
 import { prisma } from './prisma'
 import { rateLimit } from './rate-limit'
 import { decryptOtp, otpStep, verifyPassword } from './admin-credentials'
@@ -98,8 +99,8 @@ export const authOptions: NextAuthOptions = {
             action: 'login',
             outcome: actor ? 'success' : 'denied',
           })
-        } catch {
-          console.error('Audit login tidak tersedia.')
+        } catch (error) {
+          logError('auth.authorize', error)
           throw new Error('AuthUnavailable')
         }
         return actor ? { id: actor, name: version } : null
@@ -127,7 +128,7 @@ async function isAdmin(session: Session | null) {
 export async function adminSession() {
   if (!authConfigured()) return null
   const session = await getServerSession(authOptions)
-  try { return await isAdmin(session) ? session : null } catch { return null }
+  try { return await isAdmin(session) ? session : null } catch (error) { logError('auth.session', error); return null }
 }
 
 export async function requireAdmin(request: Request) {

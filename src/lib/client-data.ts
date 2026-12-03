@@ -2,14 +2,19 @@
 import { useCallback, useEffect, useState } from 'react'
 
 export async function requestJson<T>(url: string, options?: RequestInit): Promise<T> {
+  const timeout = AbortSignal.timeout(30_000)
+  const signal = options?.signal ? AbortSignal.any([options.signal, timeout]) : timeout
+  const write = Boolean(options?.method && !['GET', 'HEAD'].includes(options.method.toUpperCase()))
   let response: Response
+  let data: { error?: string } | null
   try {
-    response = await fetch(url, { cache: 'no-store', ...options })
+    response = await fetch(url, { cache: 'no-store', ...options, signal })
+    data = await response.json()
   } catch (error) {
     if (options?.signal?.aborted) throw error
-    throw new Error('Koneksi terputus. Periksa jaringan dan coba lagi.')
+    if (write) throw new Error('Hasil permintaan belum dapat dipastikan. Periksa data sebelum mencoba lagi.')
+    throw new Error('Koneksi terputus atau respons tidak dapat dibaca. Periksa jaringan dan coba lagi.')
   }
-  const data = await response.json().catch(() => null)
   if (!response.ok || data === null)
     throw new Error(data?.error || 'Permintaan gagal. Silakan coba lagi.')
   return data as T

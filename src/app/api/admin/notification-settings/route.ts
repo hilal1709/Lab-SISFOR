@@ -1,3 +1,5 @@
+import { monitorRoute } from '@/lib/monitoring'
+import { logError } from '@/lib/error-log'
 import { NextResponse } from 'next/server'
 import { z } from 'zod'
 import { audit } from '@/lib/audit'
@@ -8,18 +10,19 @@ import { normalizeWhatsAppNumber } from '@/lib/whatsapp-number'
 
 const settingsInput = z.strictObject({ whatsappNumber: z.string().trim().max(32) })
 
-export async function GET(request: Request) {
+async function handleGET(request: Request) {
   try {
     const admin = await requireAdmin(request)
     if (admin instanceof Response) return admin
     const settings = await prisma.notificationSettings.findUnique({ where: { id: 'default' } })
     return NextResponse.json({ whatsappNumber: settings?.whatsappNumber ?? '' })
-  } catch {
+  } catch (error) {
+    logError('notification.settings.read', error)
     return NextResponse.json({ error: 'Pengaturan notifikasi belum bisa dimuat.' }, { status: 503 })
   }
 }
 
-export async function PUT(request: Request) {
+async function handlePUT(request: Request) {
   try {
     const admin = await requireAdmin(request)
     if (admin instanceof Response) return admin
@@ -37,6 +40,13 @@ export async function PUT(request: Request) {
     })
     return NextResponse.json({ whatsappNumber: number })
   } catch (error) {
-    return bodyErrorResponse(error) ?? NextResponse.json({ error: 'Nomor WhatsApp belum bisa disimpan.' }, { status: 503 })
+    const invalid = bodyErrorResponse(error)
+    if (invalid) return invalid
+    logError('notification.settings.update', error)
+    return NextResponse.json({ error: 'Nomor WhatsApp belum bisa disimpan.' }, { status: 503 })
   }
 }
+
+export const GET = monitorRoute('admin.notification-settings.get', handleGET)
+
+export const PUT = monitorRoute('admin.notification-settings.put', handlePUT)

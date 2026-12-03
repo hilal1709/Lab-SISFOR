@@ -36,6 +36,7 @@ export async function bookingTransaction<T>(action: (tx: Prisma.TransactionClien
       ) {
         throw error
       }
+      await new Promise((resolve) => setTimeout(resolve, 25 * 2 ** attempt + Math.random() * 25))
     }
   }
 }

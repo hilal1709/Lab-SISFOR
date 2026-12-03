@@ -1,3 +1,5 @@
+import { monitorRoute } from '@/lib/monitoring'
+import { logError } from '@/lib/error-log'
 import { audit } from '@/lib/audit'
 import { requireAdmin } from '@/lib/auth'
 import { acceptablePassword, encryptOtp, hashPassword, newOtpSecret, passwordBreached } from '@/lib/admin-credentials'
@@ -5,7 +7,7 @@ import { prisma } from '@/lib/prisma'
 import { bodyErrorResponse, readJson } from '@/lib/request-body'
 import { z } from 'zod'
 
-export async function POST(request: Request, context: { params: Promise<{ id: string }> }) {
+async function handlePOST(request: Request, context: { params: Promise<{ id: string }> }) {
   try {
     const actor = await requireAdmin(request)
     if (actor instanceof Response) return actor
@@ -24,5 +26,12 @@ export async function POST(request: Request, context: { params: Promise<{ id: st
     })
     if (!account) return Response.json({ error: 'Akun tidak ditemukan.' }, { status: 404 })
     return Response.json({ username: account.username, secret }, { headers: { 'Cache-Control': 'no-store' } })
-  } catch (error) { return bodyErrorResponse(error) ?? Response.json({ error: 'Akun belum bisa dipulihkan.' }, { status: 503 }) }
+  } catch (error) {
+    const invalid = bodyErrorResponse(error)
+    if (invalid) return invalid
+    logError('admin.accounts.reset', error)
+    return Response.json({ error: 'Akun belum bisa dipulihkan.' }, { status: 503 })
+  }
 }
+
+export const POST = monitorRoute('admin.accounts.[id].reset.post', handlePOST)

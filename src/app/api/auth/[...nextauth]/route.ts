@@ -1,3 +1,4 @@
+import { monitorRoute } from '@/lib/monitoring'
 import NextAuth from 'next-auth'
 import { getToken } from 'next-auth/jwt'
 import { createHash, timingSafeEqual } from 'node:crypto'
@@ -13,7 +14,7 @@ import { audit, auditActor } from '@/lib/audit'
 const handler = NextAuth(authOptions)
 type Context = { params: Promise<{ nextauth: string[] }> }
 
-export async function GET(request: NextRequest, context: Context) {
+async function handleGET(request: NextRequest, context: Context) {
   if (!authConfigured()) return Response.json({ error: 'Login admin sementara tidak tersedia.' }, { status: 503 })
   return handler(request, context)
 }
@@ -24,7 +25,7 @@ function loginError(request: NextRequest, status: number, headers?: HeadersInit)
   return Response.json({ url: url.href }, { status, headers })
 }
 
-export async function POST(request: NextRequest, context: Context) {
+async function handlePOST(request: NextRequest, context: Context) {
   if (!authConfigured()) return loginError(request, 503)
   const { nextauth } = await context.params
   if (nextauth[0] === 'callback' && nextauth[1] === 'credentials') {
@@ -66,3 +67,7 @@ export async function POST(request: NextRequest, context: Context) {
     return loginError(request, 503)
   }
 }
+
+export const GET = monitorRoute('auth.[...nextauth].get', handleGET)
+
+export const POST = monitorRoute('auth.[...nextauth].post', handlePOST)

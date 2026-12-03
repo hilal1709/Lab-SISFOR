@@ -1,3 +1,5 @@
+import { monitorRoute } from '@/lib/monitoring'
+import { logError } from '@/lib/error-log'
 import { NextRequest, NextResponse } from 'next/server'
 import { randomUUID } from 'node:crypto'
 import { audit } from '@/lib/audit'
@@ -6,7 +8,7 @@ import { GALLERY_UPLOAD_LIMIT, galleryUploadPrefix, pruneGalleryUploads, verifie
 import { prisma } from '@/lib/prisma'
 import { bodyErrorResponse, JSON_LIMIT, readForm } from '@/lib/request-body'
 
-export async function POST(request: NextRequest) {
+async function handlePOST(request: NextRequest) {
   try {
     const admin = await requireAdmin(request)
     if (admin instanceof Response) return admin
@@ -32,6 +34,11 @@ export async function POST(request: NextRequest) {
     await pruneGalleryUploads()
     return NextResponse.json({ url: galleryUploadPrefix + filename }, { status: 201 })
   } catch (error) {
-    return bodyErrorResponse(error) ?? NextResponse.json({ error: 'Gagal mengunggah gambar' }, { status: 503 })
+    const invalid = bodyErrorResponse(error)
+    if (invalid) return invalid
+    logError('gallery.upload', error)
+    return NextResponse.json({ error: 'Gagal mengunggah gambar' }, { status: 503 })
   }
 }
+
+export const POST = monitorRoute('admin.gallery.upload.post', handlePOST)

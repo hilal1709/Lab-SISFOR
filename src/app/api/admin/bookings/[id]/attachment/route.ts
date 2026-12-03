@@ -1,10 +1,12 @@
+import { monitorRoute } from '@/lib/monitoring'
+import { logError } from '@/lib/error-log'
 import { NextRequest, NextResponse } from 'next/server'
 import { audit } from '@/lib/audit'
 import { requireAdmin } from '@/lib/auth'
 import { validRecordId } from '@/lib/booking-input'
 import { prisma } from '@/lib/prisma'
 
-export async function GET(request: NextRequest, { params }: { params: Promise<{ id: string }> }) {
+async function handleGET(request: NextRequest, { params }: { params: Promise<{ id: string }> }) {
   try {
     const admin = await requireAdmin(request)
     if (admin instanceof Response) return admin
@@ -35,7 +37,10 @@ export async function GET(request: NextRequest, { params }: { params: Promise<{ 
     })
     await audit(prisma, { ...admin, action: 'booking.attachment', resourceId: `${id}:${kind}` })
     return response
-  } catch {
+  } catch (error) {
+    logError('booking.attachment', error)
     return new NextResponse(null, { status: 503 })
   }
 }
+
+export const GET = monitorRoute('admin.bookings.[id].attachment.get', handleGET)
