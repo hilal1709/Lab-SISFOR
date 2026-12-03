@@ -21,6 +21,16 @@ export default function Home() {
         type="application/ld+json"
         dangerouslySetInnerHTML={{ __html: JSON.stringify({
           '@context': 'https://schema.org',
+          '@type': 'WebSite',
+          name: 'Lab SISFOR UISI',
+          alternateName: 'Lab SISFOR',
+          url: 'https://lab-sisfor.vercel.app/',
+        }).replace(/</g, '\\u003c') }}
+      />
+      <script
+        type="application/ld+json"
+        dangerouslySetInnerHTML={{ __html: JSON.stringify({
+          '@context': 'https://schema.org',
           '@type': 'FAQPage',
           mainEntity: homeQuestions.map(({ question, answer }) => ({
             '@type': 'Question',

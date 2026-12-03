@@ -12,7 +12,7 @@ export const metadata: Metadata = {
   title: 'Lab SISFOR · Peminjaman Laboratorium UISI',
   description:
     'Lihat jadwal, ajukan peminjaman laboratorium Sistem Informasi UISI, dan pantau status pengajuan.',
-  icons: { icon: '/Sitem Informasi (2) (2).png' },
+  icons: { icon: '/icons/sisfor-favicon.svg' },
 }
 export default function RootLayout({ children }: { children: React.ReactNode }) {
   return (
