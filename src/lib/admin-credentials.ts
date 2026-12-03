@@ -4,6 +4,25 @@ import { Secret, TOTP } from 'otpauth'
 
 const scrypt = promisify(scryptCallback)
 
+export function acceptablePassword(password: string) {
+  return password.length >= 15 && password.length <= 256 && password.trim().length > 0 && !/^(.)\1+$/su.test(password)
+}
+
+export async function passwordBreached(password: string) {
+  const hash = createHash('sha1').update(password, 'utf8').digest('hex').toUpperCase()
+  const response = await fetch(`https://api.pwnedpasswords.com/range/${hash.slice(0, 5)}`, {
+    headers: { 'Add-Padding': 'true' }, cache: 'no-store', signal: AbortSignal.timeout(5000),
+  })
+  if (!response.ok) throw new Error('Password screening unavailable')
+  const lines = (await response.text()).trim().split(/\r?\n/)
+  if (!lines.length || lines.some((line) => !/^[A-F0-9]{35}:\d+$/.test(line)))
+    throw new Error('Invalid password screening response')
+  return lines.some((line) => {
+    const [suffix, count] = line.split(':')
+    return suffix === hash.slice(5) && Number(count) > 0
+  })
+}
+
 export async function hashPassword(password: string) {
   const salt = randomBytes(16).toString('hex')
   const hash = await scrypt(password, salt, 64) as Buffer

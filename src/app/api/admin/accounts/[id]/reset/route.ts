@@ -1,6 +1,6 @@
 import { audit } from '@/lib/audit'
 import { requireAdmin } from '@/lib/auth'
-import { encryptOtp, hashPassword, newOtpSecret } from '@/lib/admin-credentials'
+import { acceptablePassword, encryptOtp, hashPassword, newOtpSecret, passwordBreached } from '@/lib/admin-credentials'
 import { prisma } from '@/lib/prisma'
 import { bodyErrorResponse, readJson } from '@/lib/request-body'
 import { z } from 'zod'
@@ -12,6 +12,8 @@ export async function POST(request: Request, context: { params: Promise<{ id: st
     const { id } = await context.params
     const parsed = z.strictObject({ password: z.string().min(15).max(256) }).safeParse(await readJson(request))
     if (!parsed.success) return Response.json({ error: 'Kata sandi minimal 15 karakter.' }, { status: 400 })
+    if (!acceptablePassword(parsed.data.password)) return Response.json({ error: 'Pilih kata sandi yang tidak kosong atau hanya satu karakter berulang.' }, { status: 400 })
+    if (await passwordBreached(parsed.data.password)) return Response.json({ error: 'Kata sandi pernah bocor. Pilih kata sandi lain.' }, { status: 400 })
     const secret = newOtpSecret()
     const passwordHash = await hashPassword(parsed.data.password)
     const account = await prisma.$transaction(async (tx) => {

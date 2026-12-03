@@ -1,4 +1,4 @@
-import { createHash, timingSafeEqual } from 'node:crypto'
+import { createHash, randomUUID, timingSafeEqual } from 'node:crypto'
 import { getServerSession, type NextAuthOptions, type Session } from 'next-auth'
 import Credentials from 'next-auth/providers/credentials'
 import { audit, auditActor } from './audit'
@@ -7,6 +7,7 @@ import { rateLimit } from './rate-limit'
 import { decryptOtp, otpStep, verifyPassword } from './admin-credentials'
 
 const ADMIN_ACTOR = 'sisfor-admin'
+const SESSION_MAX_AGE = 8 * 60 * 60
 
 function matches(input: string | undefined, configured: string | undefined, limit: number) {
   if (typeof input !== 'string' || !input.trim() || input.length > limit || !configured?.trim()) return false
@@ -17,31 +18,37 @@ function matches(input: string | undefined, configured: string | undefined, limi
 export function authConfigured() {
   const secret = authOptions.secret?.trim()
   return Boolean(secret && Buffer.byteLength(secret) >= 32
-    && process.env.ADMIN_ID?.trim() && process.env.ADMIN_KEY?.trim()
+    && process.env.ADMIN_ID?.trim() && /^[a-f0-9]{32}:[a-f0-9]{128}$/.test(process.env.ADMIN_KEY_HASH ?? '')
     && /^[A-Z2-7]{32}$/.test(process.env.ADMIN_TOTP_SECRET ?? ''))
 }
 
 function bootstrapVersion() {
-  return createHash('sha256').update(process.env.ADMIN_TOTP_SECRET ?? '').update('\0').update(process.env.ADMIN_ID ?? '').update('\0').update(process.env.ADMIN_KEY ?? '').digest('hex')
+  return createHash('sha256').update(process.env.ADMIN_TOTP_SECRET ?? '').update('\0').update(process.env.ADMIN_ID ?? '').update('\0').update(process.env.ADMIN_KEY_HASH ?? '').digest('hex')
 }
 
 export const authOptions: NextAuthOptions = {
   secret: process.env.AUTH_SECRET || process.env.NEXTAUTH_SECRET,
   useSecureCookies: process.env.NODE_ENV === 'production' ? true : undefined,
-  session: { strategy: 'jwt', maxAge: 24 * 60 * 60 },
+  session: { strategy: 'jwt', maxAge: SESSION_MAX_AGE },
   pages: { signIn: '/admin/login' },
   callbacks: {
-    jwt({ token, user }) {
+    async jwt({ token, user }) {
       if (user) {
         token.role = 'admin'
         token.mfa = true
         token.authVersion = user.name
+        token.authExpiresAt = Date.now() + SESSION_MAX_AGE * 1000
+        token.sessionId = randomUUID()
+        await prisma.$executeRaw`DELETE FROM "AdminSession" WHERE "expiresAt" < NOW()`
+        await prisma.$executeRaw`INSERT INTO "AdminSession" ("id", "expiresAt") VALUES (${token.sessionId}, ${new Date(token.authExpiresAt)})`
       }
       return token
     },
     session({ session, token }) {
       session.user = { ...session.user, id: token.sub, role: token.role === 'admin' ? 'admin' : undefined,
-        mfa: token.mfa === true, authVersion: typeof token.authVersion === 'string' ? token.authVersion : undefined }
+        mfa: token.mfa === true, authVersion: typeof token.authVersion === 'string' ? token.authVersion : undefined,
+        authExpiresAt: typeof token.authExpiresAt === 'number' ? token.authExpiresAt : undefined,
+        sessionId: typeof token.sessionId === 'string' ? token.sessionId : undefined }
       return session
     },
   },
@@ -60,7 +67,7 @@ export const authOptions: NextAuthOptions = {
         let actor = ''
         let version = ''
         try {
-          if (isBootstrap && matches(password, process.env.ADMIN_KEY, 256)) {
+          if (isBootstrap && await verifyPassword(password, process.env.ADMIN_KEY_HASH ?? '')) {
             const step = otpStep(process.env.ADMIN_TOTP_SECRET ?? '', token)
             if (step !== null) {
               const consumed = await prisma.$executeRaw`
@@ -99,7 +106,10 @@ export const authOptions: NextAuthOptions = {
 
 async function isAdmin(session: Session | null) {
   const user = session?.user
-  if (!user?.id || user.role !== 'admin' || !user.mfa || !user.authVersion) return false
+  if (!user?.id || user.role !== 'admin' || !user.mfa || !user.authVersion
+    || !user.authExpiresAt || Date.now() >= user.authExpiresAt || !user.sessionId) return false
+  const active = await prisma.$queryRaw<{ id: string }[]>`SELECT "id" FROM "AdminSession" WHERE "id" = ${user.sessionId} AND "expiresAt" > NOW()`
+  if (active.length !== 1) return false
   if (user.id === ADMIN_ACTOR) return user.authVersion === bootstrapVersion()
   const account = await prisma.adminAccount.findUnique({ where: { id: user.id }, select: { version: true } })
   return account !== null && user.authVersion === String(account.version)

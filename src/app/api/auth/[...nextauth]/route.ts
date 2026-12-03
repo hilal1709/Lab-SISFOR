@@ -1,9 +1,13 @@
 import NextAuth from 'next-auth'
+import { getToken } from 'next-auth/jwt'
+import { createHash, timingSafeEqual } from 'node:crypto'
 import { NextRequest } from 'next/server'
 import { authConfigured, authOptions } from '@/lib/auth'
 import { rateLimit } from '@/lib/rate-limit'
 import { bodyErrorResponse, boundedRequest, JSON_LIMIT, requestMediaType } from '@/lib/request-body'
 import { requestOrigin } from '@/lib/request-origin'
+import { prisma } from '@/lib/prisma'
+import { audit, auditActor } from '@/lib/audit'
 
 const handler = NextAuth(authOptions)
 type Context = { params: Promise<{ nextauth: string[] }> }
@@ -29,6 +33,23 @@ export async function POST(request: NextRequest, context: Context) {
   try {
     const type = requestMediaType(request) === 'application/json' ? 'application/json' : 'application/x-www-form-urlencoded'
     const bounded = await boundedRequest(request, type, JSON_LIMIT)
+    if (nextauth.length === 1 && nextauth[0] === 'signout') {
+      const body = type === 'application/json' ? await bounded.clone().json() : Object.fromEntries(await bounded.clone().formData())
+      const cookieName = process.env.NODE_ENV === 'production' ? '__Host-next-auth.csrf-token' : 'next-auth.csrf-token'
+      const [csrf, signature] = (request.cookies.get(cookieName)?.value ?? '').split('|')
+      const expected = createHash('sha256').update(`${csrf}${authOptions.secret}`).digest('hex')
+      if (!csrf || typeof body.csrfToken !== 'string' || body.csrfToken !== csrf || !signature
+        || !/^[a-f0-9]{64}$/.test(signature) || !timingSafeEqual(Buffer.from(signature, 'hex'), Buffer.from(expected, 'hex')))
+        return Response.json({ error: 'Permintaan keluar tidak valid.' }, { status: 403 })
+      const token = await getToken({ req: request, secret: authOptions.secret, secureCookie: process.env.NODE_ENV === 'production' })
+      if (typeof token?.sessionId === 'string') {
+        const sessionId = token.sessionId
+        await prisma.$transaction(async (tx) => {
+          const count = await tx.$executeRaw`DELETE FROM "AdminSession" WHERE "id" = ${sessionId}`
+          if (count) await audit(tx, { ...auditActor(typeof token.sub === 'string' ? token.sub : 'public'), action: 'logout' })
+        })
+      }
+    }
     return await handler(new NextRequest(bounded), context)
   } catch (error) {
     const invalid = bodyErrorResponse(error)

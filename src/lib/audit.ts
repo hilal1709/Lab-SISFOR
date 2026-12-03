@@ -1,7 +1,7 @@
 import { createHash, randomUUID } from 'node:crypto'
 import type { Prisma } from '@prisma/client'
 
-type Action = 'login' | 'booking.create' | 'booking.list' | 'booking.update' | 'booking.delete'
+type Action = 'login' | 'logout' | 'booking.create' | 'booking.list' | 'booking.update' | 'booking.delete'
   | 'booking.attachment' | 'gallery.upload' | 'gallery.create' | 'gallery.delete' | 'notification.update' | 'admin.create' | 'admin.reset' | 'admin.delete'
 
 export const auditActor = (actor: string) => ({ actor, requestId: randomUUID() })

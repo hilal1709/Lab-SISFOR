@@ -2,6 +2,7 @@
 import Link from 'next/link'
 import Image from 'next/image'
 import { usePathname } from 'next/navigation'
+import { useState } from 'react'
 import { Icon } from './ui/icon'
 import { Button } from './ui/button'
 
@@ -14,6 +15,7 @@ const links = [
 
 export function Header() {
   const path = usePathname()
+  const [logoutError, setLogoutError] = useState('')
   const prefetch = path === '/admin' || path === '/admin/login' ? false : undefined
   return (
     <header className="masthead">
@@ -35,7 +37,20 @@ export function Header() {
           <Button
             variant="outline"
             size="sm"
-            onClick={() => void import('next-auth/react').then(({ signOut }) => signOut({ callbackUrl: '/admin/login' }))}
+            onClick={async () => {
+              setLogoutError('')
+              try {
+                const { getCsrfToken } = await import('next-auth/react')
+                const csrfToken = await getCsrfToken()
+                if (!csrfToken) throw new Error('Missing CSRF token')
+                const response = await fetch('/api/auth/signout', {
+                  method: 'POST', headers: { 'Content-Type': 'application/x-www-form-urlencoded' },
+                  body: new URLSearchParams({ csrfToken, callbackUrl: '/admin/login', json: 'true' }),
+                })
+                if (!response.ok) throw new Error('Sign out failed')
+                window.location.assign('/admin/login')
+              } catch { setLogoutError('Gagal keluar. Coba lagi.') }
+            }}
           >
             <Icon name="exit" size={18} />
             Keluar
@@ -46,6 +61,7 @@ export function Header() {
             Admin
           </Link>
         )}
+        {logoutError && <span role="alert">{logoutError}</span>}
       </div>
     </header>
   )

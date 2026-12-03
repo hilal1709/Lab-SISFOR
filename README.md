@@ -19,7 +19,7 @@ Sistem peminjaman lab menggunakan Next.js, PostgreSQL, shadcn/ui, Aceternity UI,
 - **UI Components**: shadcn/ui, Tailwind CSS
 - **Animations**: GSAP, Swiper, Anime.js, AOS, dan Lottie
 - **ORM**: Prisma
-- **Autentikasi admin**: Auth.js Credentials dengan sesi JWT 24 jam
+- **Autentikasi admin**: Auth.js Credentials dengan sesi JWT maksimal 8 jam sejak login
 
 ## Prerequisites
 
@@ -52,7 +52,7 @@ DATABASE_URL="postgresql://username:password@localhost:5432/sisfor_lab"
 NEXTAUTH_URL="http://localhost:3000"
 AUTH_SECRET="<secret acak unik>"
 ADMIN_ID="<id admin>"
-ADMIN_KEY="<kata sandi admin>"
+ADMIN_KEY_HASH="<hash kata sandi admin>"
 ADMIN_TOTP_SECRET="<kunci authenticator admin awal>"
 ```
 
@@ -67,11 +67,15 @@ npx prisma generate
 
 ### Login dua langkah dan akun admin
 
-Sebelum menjalankan versi ini, buat kunci authenticator admin awal di terminal lokal dengan `node -e "console.log(new (require('otpauth').Secret)({size:20}).base32)"`. Masukkan kunci tersebut ke aplikasi authenticator sebagai kunci penyiapan berbasis waktu (TOTP), dan simpan sebagai `ADMIN_TOTP_SECRET` pada environment server. Perlakukan kunci ini seperti kata sandi; jangan masukkan ke Git atau bagikan di chat. Gunakan `AUTH_SECRET` acak minimal 32 byte serta `ADMIN_KEY` yang panjang dan unik.
+Sebelum menjalankan versi ini, buat kunci authenticator admin awal di terminal lokal dengan `node -e "console.log(new (require('otpauth').Secret)({size:20}).base32)"`. Masukkan kunci tersebut ke aplikasi authenticator sebagai kunci penyiapan berbasis waktu (TOTP), dan simpan sebagai `ADMIN_TOTP_SECRET` pada environment server. Perlakukan kunci ini seperti kata sandi; jangan masukkan ke Git atau bagikan di chat. Gunakan `AUTH_SECRET` acak minimal 32 byte dan berbeda di setiap environment.
+
+Buat hash untuk password admin awal (15–256 karakter) dengan menempatkan password sementara di variabel proses `ADMIN_KEY`, lalu jalankan `node scripts/hash-admin-key.mjs`. Simpan hanya hash yang dihasilkan sebagai `ADMIN_KEY_HASH` di environment server, hapus `ADMIN_KEY` dari environment dan penyimpanan konfigurasi, dan jangan membagikan hash atau password. Script memeriksa kebocoran melalui Pwned Passwords sebelum membuat hash. Untuk PowerShell, masukkan password tanpa menampilkannya dengan `$credential = Get-Credential` dan set `$env:ADMIN_KEY = $credential.GetNetworkCredential().Password`; setelah menjalankan script hapus dengan `Remove-Item Env:ADMIN_KEY` dan `Remove-Variable credential`.
+
+Pembuatan dan reset akun memeriksa password ke layanan Pwned Passwords melalui lima karakter pertama hash SHA-1 dengan padding; password lengkap tidak dikirim. Operasi tersebut gagal jika layanan tidak dapat diakses. Password lama tidak diperiksa secara otomatis; reset akun untuk memeriksanya.
 
 Jalankan migrasi dengan role pengelola skema, lalu jalankan kembali `prisma/runtime-grants.sql` sebagai pengelola skema agar role aplikasi dapat mengakses tabel akun baru. Atur `ADMIN_TOTP_SECRET` di setiap environment sebelum merilis versi ini. Setelah rilis, semua sesi lama harus masuk ulang dengan kode authenticator. Jika konfigurasi atau migrasi belum lengkap, login tidak akan berfungsi.
 
-Di halaman admin, bagian **Akun admin** membuat akun terpisah dengan kata sandi dan kunci authenticator sendiri. Berikan kata sandi dan kunci penyiapan kepada pemilik akun melalui saluran aman yang berbeda. Kunci hanya ditampilkan sekali. Admin lain dapat memulihkan akun dengan mengganti kata sandi dan kunci authenticator; tindakan ini mengakhiri sesi akun tersebut. Hapus akun ketika akses tidak lagi diperlukan. Akun awal dari `ADMIN_ID` tidak dikelola melalui halaman ini: pulihkan aksesnya dengan mengganti `ADMIN_KEY` dan/atau `ADMIN_TOTP_SECRET` di environment server dan melakukan deploy ulang.
+Di halaman admin, bagian **Akun admin** membuat akun terpisah dengan kata sandi dan kunci authenticator sendiri. Berikan kata sandi dan kunci penyiapan kepada pemilik akun melalui saluran aman yang berbeda. Kunci hanya ditampilkan sekali. Admin lain dapat memulihkan akun dengan mengganti kata sandi dan kunci authenticator; tindakan ini mengakhiri sesi akun tersebut. Hapus akun ketika akses tidak lagi diperlukan. Akun awal dari `ADMIN_ID` tidak dikelola melalui halaman ini: pulihkan aksesnya dengan membuat `ADMIN_KEY_HASH` baru dan/atau mengganti `ADMIN_TOTP_SECRET` di environment server dan melakukan deploy ulang.
 
 `AUTH_SECRET` juga digunakan untuk mengenkripsi kunci authenticator akun baru. Menggantinya tanpa prosedur migrasi kunci akan membuat kunci lama tidak dapat dibaca; setelah penggantian, akun baru harus dipulihkan oleh admin awal. Simpan cadangan `AUTH_SECRET` dan kunci admin awal dengan aman.
 
@@ -207,7 +211,7 @@ Ubah daftar sesi di `src/lib/lab-time-slots.ts`. Semua tanggal jadwal menggunaka
 
 ### Deploy to Vercel
 
-1. Siapkan database Preview terpisah dengan data uji. Atur `DATABASE_URL`, `AUTH_SECRET`, `ADMIN_ID`, `ADMIN_KEY`, `RATE_LIMIT_SECRET`, dan kedua kunci Turnstile untuk masing-masing environment. Simpan kredensial server sebagai Secret. Aktifkan akses ke [System Environment Variables](https://vercel.com/docs/environment-variables/system-environment-variables#enable-system-environment-variables) agar rate limit mengenali IP dari Vercel. `NEXTAUTH_URL` yang diatur manual harus memakai alamat HTTPS deployment. Gateway OpenWA opsional dan memakai HTTPS di produksi.
+1. Siapkan database Preview terpisah dengan data uji. Atur `DATABASE_URL`, `AUTH_SECRET`, `ADMIN_ID`, `ADMIN_KEY_HASH`, `ADMIN_TOTP_SECRET`, `RATE_LIMIT_SECRET`, dan kedua kunci Turnstile untuk masing-masing environment. Simpan kredensial server sebagai Secret. Aktifkan akses ke [System Environment Variables](https://vercel.com/docs/environment-variables/system-environment-variables#enable-system-environment-variables) agar rate limit mengenali IP dari Vercel. `NEXTAUTH_URL` yang diatur manual harus memakai alamat HTTPS deployment. Gateway OpenWA opsional dan memakai HTTPS di produksi.
 2. Pada database lama yang dibuat dengan `prisma db push`, cocokkan tabel, kolom, dan indeks dengan migrasi `0001_initial`, `0002_add_prodi`, dan `0003_booking_details` pada salinan database. Jalankan `npx prisma migrate status`. Untuk setiap migrasi lama yang strukturnya terverifikasi sudah ada dan belum tercatat, jalankan `npx prisma migrate resolve --applied NAMA_MIGRASI`.
 3. Set `DATABASE_URL` di proses migrasi ke koneksi langsung milik role pengelola skema dengan `sslmode=require&sslaccept=strict`. Jalankan `npx prisma migrate deploy`. Buat role PostgreSQL `sisfor_runtime` melalui SQL dengan hak login dan kata sandi unik. Jalankan `prisma/runtime-grants.sql` sebagai pengelola skema. Isi `DATABASE_URL` aplikasi dengan koneksi role `sisfor_runtime`. Gunakan koneksi pooler jika tersedia.
 4. Deploy Preview, lalu uji HTTPS, login, pengajuan dan cek status, lampiran, serta unggahan galeri. Terapkan urutan migrasi lalu deploy yang sama untuk produksi. Admin dengan cookie sesi lama perlu login ulang setelah rilis.
@@ -272,7 +276,7 @@ Untuk mengurangi pemesanan otomatis, buat widget [Cloudflare Turnstile](https://
 ⚠️ **Important**: 
 - Change default password di production
 - Use HTTPS untuk production
-- Atur `AUTH_SECRET`, `ADMIN_ID`, dan `ADMIN_KEY` pada environment server. Setelah migrasi dari sesi lama, admin perlu masuk kembali.
+- Atur `AUTH_SECRET`, `ADMIN_ID`, dan `ADMIN_KEY_HASH` pada environment server. Setelah migrasi dari sesi lama, admin perlu masuk kembali.
 - Validate semua user inputs di backend
 - Use environment variables untuk sensitive data
 

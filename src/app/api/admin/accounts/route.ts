@@ -2,7 +2,7 @@ import { z } from 'zod'
 import { Prisma } from '@prisma/client'
 import { audit } from '@/lib/audit'
 import { requireAdmin } from '@/lib/auth'
-import { encryptOtp, hashPassword, newOtpSecret } from '@/lib/admin-credentials'
+import { acceptablePassword, encryptOtp, hashPassword, newOtpSecret, passwordBreached } from '@/lib/admin-credentials'
 import { prisma } from '@/lib/prisma'
 import { bodyErrorResponse, readJson } from '@/lib/request-body'
 
@@ -26,7 +26,9 @@ export async function POST(request: Request) {
     if (actor instanceof Response) return actor
     const parsed = input.safeParse(await readJson(request))
     if (!parsed.success) return Response.json({ error: 'ID harus 3–64 karakter (huruf, angka, titik, garis bawah, atau tanda hubung); kata sandi minimal 15 karakter.' }, { status: 400 })
+    if (!acceptablePassword(parsed.data.password)) return Response.json({ error: 'Pilih kata sandi yang tidak kosong atau hanya satu karakter berulang.' }, { status: 400 })
     if (parsed.data.username === process.env.ADMIN_ID?.trim().toLowerCase()) return Response.json({ error: 'ID sudah digunakan.' }, { status: 409 })
+    if (await passwordBreached(parsed.data.password)) return Response.json({ error: 'Kata sandi pernah bocor. Pilih kata sandi lain.' }, { status: 400 })
     const secret = newOtpSecret()
     const passwordHash = await hashPassword(parsed.data.password)
     await prisma.$transaction(async (tx) => {

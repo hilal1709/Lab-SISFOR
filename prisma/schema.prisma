@@ -56,6 +56,13 @@ model AdminOtpUse {
   lastStep Int
 }
 
+model AdminSession {
+  id        String   @id
+  expiresAt DateTime
+
+  @@index([expiresAt])
+}
+
 model NotificationSettings {
   id             String @id @default("default")
   whatsappNumber String @default("")
