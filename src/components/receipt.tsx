@@ -30,10 +30,10 @@ export function BookingReceipt({
     try {
       await navigator.clipboard.writeText(booking.id)
       setCopied(true)
-      toast.success('ID disalin')
+      toast.success('ID disalin', submitted ? { className: 'booking-toast' } : undefined)
       void pulse(copyRef.current)
     } catch {
-      toast.error('Pilih teks ID dan salin secara manual.')
+      toast.error('Pilih teks ID dan salin secara manual.', submitted ? { className: 'booking-toast' } : undefined)
     }
   }
   return (

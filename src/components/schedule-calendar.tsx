@@ -8,7 +8,7 @@ import { Icon } from './ui/icon'
 
 const weekdays = ['Sen', 'Sel', 'Rab', 'Kam', 'Jum', 'Sab', 'Min']
 
-export function ScheduleCalendar({ date, today, onSelect }: { date: string; today: string; onSelect: (date: string) => void }) {
+export function ScheduleCalendar({ date, today, onSelect, booking = false }: { date: string; today: string; onSelect: (date: string) => void; booking?: boolean }) {
   const [open, setOpen] = useState(false)
   const [cursor, setCursor] = useState(date)
   const grid = useRef<HTMLDivElement>(null)
@@ -40,21 +40,21 @@ export function ScheduleCalendar({ date, today, onSelect }: { date: string; toda
       setOpen(next)
     }}>
       <Dialog.Trigger asChild>
-        <Button variant="outline" className="schedule-calendar-trigger" aria-label={'Pilih tanggal jadwal, saat ini ' + dateLabel(date)}>
+        <Button variant="outline" className="schedule-calendar-trigger" aria-label={'Pilih tanggal ' + (booking ? 'peminjaman' : 'jadwal') + ', saat ini ' + dateLabel(date)}>
           <span>{dateLabel(date, { day: 'numeric', month: 'short', year: 'numeric' })}</span>
           <Icon name="calendar" size={20} />
         </Button>
       </Dialog.Trigger>
       <Dialog.Portal>
         <Dialog.Overlay className="overlay" />
-        <Dialog.Content className="modal schedule-calendar" onOpenAutoFocus={(event) => {
+        <Dialog.Content className={`modal schedule-calendar${booking ? ' booking-calendar' : ''}`} onOpenAutoFocus={(event) => {
           event.preventDefault()
           grid.current?.querySelector<HTMLButtonElement>('[tabindex="0"]')?.focus()
         }}>
           <div className="schedule-calendar-title">
             <div>
               <Dialog.Title>Pilih tanggal.</Dialog.Title>
-              <Dialog.Description>Temukan sesi laboratorium berdasarkan tanggal.</Dialog.Description>
+              <Dialog.Description>{booking ? 'Pilih tanggal untuk melihat sesi yang tersedia.' : 'Temukan sesi laboratorium berdasarkan tanggal.'}</Dialog.Description>
             </div>
             <Dialog.Close asChild>
               <Button variant="outline" size="icon" aria-label="Tutup kalender"><Icon name="close" /></Button>

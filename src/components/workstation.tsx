@@ -1,7 +1,7 @@
 'use client'
 import { useEffect, useRef, useState } from 'react'
 
-export function Workstation({ variant = 'workstation' }: { variant?: 'workstation' | 'schedule' }) {
+export function Workstation({ variant = 'workstation' }: { variant?: 'workstation' | 'schedule' | 'booking-form' | 'booking-ticket' }) {
   const holder = useRef<HTMLDivElement>(null)
   const [ready, setReady] = useState(false)
 
@@ -58,7 +58,7 @@ export function Workstation({ variant = 'workstation' }: { variant?: 'workstatio
       loadTimer = setTimeout(() => {
         loadTimer = undefined
         void load()
-      }, variant === 'workstation' ? 2500 : 0)
+      }, variant === 'workstation' || variant.startsWith('booking-') ? 2500 : 0)
     }
 
     function changeMotion() {
@@ -86,9 +86,9 @@ export function Workstation({ variant = 'workstation' }: { variant?: 'workstatio
 
   return (
       <div
-        className={`workstation ${variant === 'schedule' ? 'workstation-schedule' : ''}${ready ? ' is-ready' : ''}`}
+        className={`workstation workstation-${variant}${ready ? ' is-ready' : ''}`}
         role="img"
-        aria-label={variant === 'schedule' ? 'Ilustrasi jadwal peminjaman laboratorium' : 'Ilustrasi komputer lab dan lembar jadwal'}
+        aria-label={variant === 'booking-form' ? 'Ilustrasi formulir peminjaman' : variant === 'booking-ticket' ? 'Ilustrasi tiket sesi' : variant === 'schedule' ? 'Ilustrasi jadwal peminjaman laboratorium' : 'Ilustrasi komputer lab dan lembar jadwal'}
       >
         <div aria-hidden="true" ref={holder} />
       </div>
