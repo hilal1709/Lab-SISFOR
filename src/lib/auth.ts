@@ -37,10 +37,11 @@ export const authOptions: NextAuthOptions = {
         token.role = 'admin'
         token.mfa = true
         token.authVersion = user.name
-        token.authExpiresAt = Date.now() + SESSION_MAX_AGE * 1000
+        const expiresAt = Date.now() + SESSION_MAX_AGE * 1000
+        token.authExpiresAt = expiresAt
         token.sessionId = randomUUID()
         await prisma.$executeRaw`DELETE FROM "AdminSession" WHERE "expiresAt" < NOW()`
-        await prisma.$executeRaw`INSERT INTO "AdminSession" ("id", "expiresAt") VALUES (${token.sessionId}, ${new Date(token.authExpiresAt)})`
+        await prisma.$executeRaw`INSERT INTO "AdminSession" ("id", "expiresAt") VALUES (${token.sessionId}, ${new Date(expiresAt)})`
       }
       return token
     },
