@@ -100,15 +100,15 @@ export function AdminDialog({ selection, select, busy, error, update, modalTrigg
             >
               <Icon name="trash" size={17} /> Hapus
             </Button>
-            {detail.status === 'pending' && (
-              <>
-                <Button variant="outline" disabled={busy} onClick={() => void update('rejected')}>
-                  <Icon name="close" size={17} /> Tolak
-                </Button>
-                <Button disabled={busy} onClick={() => void update('approved')}>
-                  <Icon name="check" size={17} /> Setujui
-                </Button>
-              </>
+            {detail.status !== 'rejected' && (
+              <Button variant="outline" disabled={busy} onClick={() => void update('rejected')}>
+                <Icon name="close" size={17} /> Tolak
+              </Button>
+            )}
+            {detail.status !== 'approved' && (
+              <Button disabled={busy} onClick={() => void update('approved')}>
+                <Icon name="check" size={17} /> Setujui
+              </Button>
             )}
           </>
         ) : (

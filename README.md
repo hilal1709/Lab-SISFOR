@@ -192,7 +192,7 @@ Hapus pengajuan dengan sesi admin.
 
 Mahasiswa dan dosen memilih **Lihat jadwal**, membuka sesi yang tersedia, lalu dapat menambahkan sesi lain pada tanggal yang sama. Surat Korin opsional untuk semua peminjam dan menerima PDF, DOC, atau DOCX. KTM opsional untuk mahasiswa. Simpan satu ID dari bukti pengajuan untuk membuka **Cek status**.
 
-Admin masuk melalui `/admin/login` dengan ID dan kata sandi yang dikonfigurasi di server. Buka **Detail** pada antrean untuk mengunduh lampiran, menyetujui, menolak, atau menghapus pengajuan. Galeri menerima unggahan foto dan URL gambar.
+Admin masuk melalui `/admin/login` dengan ID dan kata sandi yang dikonfigurasi di server. Buka **Detail** pada antrean untuk mengunduh lampiran, menyetujui, menolak, mengoreksi keputusan, atau menghapus pengajuan. Pengajuan yang ditolak hanya dapat disetujui kembali jika sesinya masih tersedia. Galeri menerima unggahan foto dan URL gambar.
 
 ## Desain dan konfigurasi
 
